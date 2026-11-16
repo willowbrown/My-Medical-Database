@@ -1,0 +1,11 @@
+# Build output and Visual Studio state
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Never commit medical data or encryption key backups
+*.db
+*.db-journal
+*.mmdkey
