@@ -59,6 +59,7 @@
             addNewProfileBtn = new ToolStripMenuItem();
             editProfileBtn = new ToolStripMenuItem();
             deleteProfileToolStripMenuItem = new ToolStripMenuItem();
+            exportKeyMenuItem = new ToolStripMenuItem();
             MedicalHistoryBtn = new Button();
             ContactsBtn = new Button();
             pictureBox1 = new PictureBox();
@@ -415,7 +416,7 @@
             // 
             // contextMenuStrip2
             // 
-            contextMenuStrip2.Items.AddRange(new ToolStripItem[] { addNewProfileBtn, editProfileBtn, deleteProfileToolStripMenuItem });
+            contextMenuStrip2.Items.AddRange(new ToolStripItem[] { addNewProfileBtn, editProfileBtn, deleteProfileToolStripMenuItem, new ToolStripSeparator(), exportKeyMenuItem });
             contextMenuStrip2.Name = "contextMenuStrip2";
             contextMenuStrip2.Size = new Size(161, 70);
             // 
@@ -439,6 +440,13 @@
             deleteProfileToolStripMenuItem.Size = new Size(160, 22);
             deleteProfileToolStripMenuItem.Text = "Delete Profile";
             deleteProfileToolStripMenuItem.Click += DeleteProfileBtn_Click;
+            //
+            // exportKeyMenuItem
+            //
+            exportKeyMenuItem.Name = "exportKeyMenuItem";
+            exportKeyMenuItem.Size = new Size(180, 22);
+            exportKeyMenuItem.Text = "Export Backup Key...";
+            exportKeyMenuItem.Click += (_, _) => KeyStore.ExportInteractive(this);
             // 
             // MedicalHistoryBtn
             // 
@@ -705,6 +713,7 @@
         private Button MedicalHistoryBtn;
         private ContextMenuStrip contextMenuStrip2;
         private ToolStripMenuItem deleteProfileToolStripMenuItem;
+        private ToolStripMenuItem exportKeyMenuItem;
         private PictureBox pictureBox1;
         private Label label1;
         private Panel panel1;

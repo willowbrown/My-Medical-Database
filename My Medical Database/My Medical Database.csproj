@@ -10,9 +10,23 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.1" />
-    <PackageReference Include="SQLitePCLRawEx.bundle_e_sqlcipher" Version="2.1.0" />
     <PackageReference Include="System.Data.SQLite" Version="2.0.2" />
+    <!-- SQLCipher (SQLite + AES-256 encryption) native engine, by Eric Sink. Only the native DLL is used. -->
+    <PackageReference Include="SQLitePCLRawEx.lib.e_sqlcipher" Version="2.1.0" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!--
+    System.Data.SQLite loads a native SQLite engine named e_sqlite3.dll. Ship the SQLCipher build under that
+    name so every database is encrypted. "Always" so an older plain e_sqlite3.dll in bin can never win.
+  -->
+  <PropertyGroup>
+    <SqlCipherRid Condition="'$(PlatformTarget)' == 'x86'">win-x86</SqlCipherRid>
+    <SqlCipherRid Condition="'$(PlatformTarget)' == 'ARM64'">win-arm64</SqlCipherRid>
+    <SqlCipherRid Condition="'$(SqlCipherRid)' == ''">win-x64</SqlCipherRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(PkgSQLitePCLRawEx_lib_e_sqlcipher)\runtimes\$(SqlCipherRid)\native\e_sqlcipher.dll"
+          Link="e_sqlite3.dll" CopyToOutputDirectory="Always" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

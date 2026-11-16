@@ -13,9 +13,8 @@ namespace My_Medical_Database
     {
 
         public static int selectedMedicationID;
-        private static string folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments);
-        private static string dbPath = Path.Combine(folderPath, "MyMedicalDatabase.db");
-        private static string cs = $"Data Source={dbPath};Version=3;";
+        // (Unfinished form.) Reads the current profile's database, which is where medications live.
+        private static string cs => Db.CurrentConnectionString;
 
 
 
@@ -38,7 +37,7 @@ namespace My_Medical_Database
 
         private void Form2_Load(object sender, EventArgs e)
         {
-            string sql = "SELECT * FROM medication WHERE id = @id";
+            string sql = "SELECT * FROM Medication WHERE MedicationID = @id";
             using var conn = new SQLiteConnection(cs);
             using var cmd = new SQLiteCommand(sql, conn);
             cmd.Parameters.AddWithValue("@id", selectedMedicationID);

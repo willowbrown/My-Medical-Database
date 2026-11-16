@@ -86,7 +86,7 @@ namespace My_Medical_Database
             if (IsEditing) LoadRecord();
         }
 
-        private string ConnectionString => $"Data Source={_dbPath};Version=3;";
+        private string ConnectionString => Db.Cs(_dbPath);
 
         private void BuildLayout()
         {

@@ -163,7 +163,7 @@ namespace My_Medical_Database
             byte[] iv = new byte[16];
             var items = new List<ProfileItem>();
 
-            using (var conn = new SQLiteConnection($"Data Source={maindatabasename};Version=3;"))
+            using (var conn = new SQLiteConnection(Db.Cs(maindatabasename)))
             {
                 conn.Open();
                 using var cmd = new SQLiteCommand("SELECT database_name, first_name_encrypted, last_name_encrypted FROM user ORDER BY user_id", conn);
@@ -218,7 +218,7 @@ namespace My_Medical_Database
 
         private static SQLiteConnection OpenMain()
         {
-            var conn = new SQLiteConnection($"Data Source={maindatabasename};Version=3;");
+            var conn = new SQLiteConnection(Db.Cs(maindatabasename));
             conn.Open();
             using var create = new SQLiteCommand("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT)", conn);
             create.ExecuteNonQuery();
@@ -331,7 +331,7 @@ namespace My_Medical_Database
                     cmd.ExecuteNonQuery();
                 }
                 // Keep the name in the main profile list in step.
-                using var main = new SQLiteConnection($"Data Source={maindatabasename};Version=3;");
+                using var main = new SQLiteConnection(Db.Cs(maindatabasename));
                 main.Open();
                 using var cmd2 = new SQLiteCommand("UPDATE user SET first_name_encrypted = @fn, last_name_encrypted = @ln WHERE database_name = @db", main);
                 cmd2.Parameters.AddWithValue("@fn", encFirst);
@@ -425,7 +425,7 @@ namespace My_Medical_Database
             byte[] iv = new byte[16];
             string sql = @"INSERT INTO USER (database_name, first_name_encrypted, last_name_encrypted) VALUES (@dbname, @fn, @ln);SELECT last_insert_rowid();";
             string? dbPath = Path.Combine(folderPath!, maindatabasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             using var conn = new SQLiteConnection(cs);
             conn.Open();
             using var cmd = new SQLiteCommand(sql, conn);
@@ -469,7 +469,7 @@ namespace My_Medical_Database
         {
             string? sql = "SELECT database_name FROM user";
 
-            string? cs = $"Data Source={maindatabasename};Version=3;";
+            string? cs = Db.Cs(maindatabasename);
             using SQLiteConnection conn = new(cs);
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
@@ -503,7 +503,7 @@ namespace My_Medical_Database
             groupBox1.Visible = true;
             string? sql = "SELECT * FROM Pharmacy ORDER BY pharmacy_name ASC";
             string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             using SQLiteConnection conn = new(cs);
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
@@ -546,7 +546,7 @@ namespace My_Medical_Database
         {
             string? sql = "SELECT * FROM " + tablename;
             string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             using SQLiteConnection conn1 = new(cs);
             conn1.Open();
             using SQLiteCommand cmd = new(sql, conn1);
@@ -575,7 +575,7 @@ namespace My_Medical_Database
             //Form4 f4 = new(0, databasename!, modding!);
             medsql = "SELECT * FROM medication";
             string? dataPath = Path.Combine(folderPath!, databasename!);
-            string? cs1 = $"Data Source={dataPath};Version=3;";
+            string? cs1 = Db.Cs(dataPath);
             using SQLiteConnection connect = new(cs1);
 
             connect.Open();
@@ -633,7 +633,7 @@ namespace My_Medical_Database
             string? mainDbPath = Path.Combine(folderPath!, "MyMedicalDatabase.db");
             if (!File.Exists(mainDbPath))
             {
-                string? cs = $"Data Source={mainDbPath};Version=3;";
+                string? cs = Db.Cs(mainDbPath);
                 SQLiteConnection.CreateFile(mainDbPath);
                 string? sql = "CREATE TABLE IF NOT EXISTS user (user_id INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, " +
                         "database_name TEXT, " +
@@ -658,7 +658,7 @@ namespace My_Medical_Database
         private static void CreateDatabase(string databasename1)
         {
             string? dbPath = Path.Combine(folderPath!, databasename1!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             if (!File.Exists(dbPath))
             {
                 SQLiteConnection.CreateFile(dbPath);
@@ -977,7 +977,7 @@ namespace My_Medical_Database
         {
             string? sql = "SELECT * FROM Allergy";
             string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             using SQLiteConnection conn = new(cs);
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
@@ -1022,7 +1022,7 @@ namespace My_Medical_Database
 
         private static DataTable LoadTable(string sql)
         {
-            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
+            using SQLiteConnection conn = new(Db.Cs(CurrentDbPath()));
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
             using SQLiteDataAdapter da = new(cmd);
@@ -1106,7 +1106,7 @@ namespace My_Medical_Database
                     "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
 
-            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
+            using SQLiteConnection conn = new(Db.Cs(CurrentDbPath()));
             conn.Open();
             using SQLiteCommand cmd = new($"DELETE FROM {section.Table} WHERE {section.IdColumn} = @id", conn);
             cmd.Parameters.AddWithValue("@id", id);
@@ -1122,7 +1122,7 @@ namespace My_Medical_Database
             var id = SelectedRecordId(Sections.Documents);
             if (id == null) return;
 
-            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
+            using SQLiteConnection conn = new(Db.Cs(CurrentDbPath()));
             conn.Open();
             using SQLiteCommand cmd = new("SELECT file_data, file_name FROM Document WHERE ID = @id", conn);
             cmd.Parameters.AddWithValue("@id", id);
@@ -1307,7 +1307,7 @@ namespace My_Medical_Database
         {
             string? sql = "SELECT * FROM allergy ORDER BY allergy_name ASC";
             string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
+            string? cs = Db.Cs(dbPath);
             using SQLiteConnection conn = new(cs);
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
@@ -1432,7 +1432,7 @@ namespace My_Medical_Database
             currentform = "Practitioner";
             medsql = "SELECT * FROM practitioner";
             string? dataPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-            string? cs1 = $"Data Source={dataPath};Version=3;";
+            string? cs1 = Db.Cs(dataPath);
             using SQLiteConnection connect = new(cs1);
             connect.Open();
             using SQLiteCommand cmd1 = new(medsql, connect);
@@ -1612,7 +1612,7 @@ namespace My_Medical_Database
                 return;
             }
 
-            using (var main = new SQLiteConnection($"Data Source={maindatabasename};Version=3;"))
+            using (var main = new SQLiteConnection(Db.Cs(maindatabasename)))
             {
                 main.Open();
                 using var cmd = new SQLiteCommand("DELETE FROM user WHERE database_name = @db", main);
@@ -1922,7 +1922,7 @@ namespace My_Medical_Database
                                         @refilldate)";
 
                             string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-                            string? cs = $"Data Source={dbPath};Version=3;";
+                            string? cs = Db.Cs(dbPath);
                             using SQLiteConnection conn = new(cs);
 
                             conn.Open();
@@ -1972,7 +1972,7 @@ namespace My_Medical_Database
                             var sql = @"UPDATE Medication SET medication_name = @medname, dosage_unit_name = @doseuname, dosage_form_name = @dosefname,
                                 dose_quantity = @dosequant, reason_note = @note, frequency_interval_name = @freqintname, start_date = @startd, end_date = @endd, pharmacy_name = @pharm_id, number_of_intervals = @numintvs, strength = @strng, practitioner_name = @pract_id, last_update = @lupdate, quantity_on_hand = @quantonhand, refill_date = @refilldate WHERE MedicationID = @id";
                             string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-                            string? cs = $"Data Source={dbPath};Version=3;";
+                            string? cs = Db.Cs(dbPath);
                             using SQLiteConnection conn = new(cs);
                             conn.Open();
                             using SQLiteCommand cmd = new(sql, conn);
@@ -2029,7 +2029,7 @@ namespace My_Medical_Database
                                     var sql = "INSERT INTO Allergy (allergy_name, type, severity, start_date, end_date, practioner_id, note) VALUES (" +
                                        "@allergy_name, @type, @severity, @startd, @endd, @practid, @note)";
                                     string? dbPath = Path.Combine(folderPath!, databasename!);
-                                    string? cs = $"Data Source={dbPath};Version=3;";
+                                    string? cs = Db.Cs(dbPath);
                                     using SQLiteConnection conn = new(cs);
 
                                     conn.Open();
@@ -2070,7 +2070,7 @@ namespace My_Medical_Database
                                     allergynote = value6;
                                     var sql = "UPDATE Allergy SET allergy_name = @allergy_name, type = @type, severity = @severity, start_date = @startd, end_date = @endd, practioner_id = @practid, note = @note WHERE ID = @id";
                                     string? dbPath = Path.Combine(folderPath!, databasename!);
-                                    string? cs = $"Data Source={dbPath};Version=3;";
+                                    string? cs = Db.Cs(dbPath);
                                     using SQLiteConnection conn = new(cs);
                                     conn.Open();
                                     using SQLiteCommand cmd = new(sql, conn);
@@ -2123,7 +2123,7 @@ namespace My_Medical_Database
                                        "@practitioner_name, @specialty, @address, @phone, @fax, @email, @weblink, @location, @note)";
 
                                     string? dbPath = Path.Combine(folderPath!, databasename!);
-                                    string? cs = $"Data Source={dbPath};Version=3;";
+                                    string? cs = Db.Cs(dbPath);
                                     using SQLiteConnection conn = new(cs);
                                     conn.Open();
                                     using SQLiteCommand cmd = new(sql, conn);
@@ -2170,7 +2170,7 @@ namespace My_Medical_Database
                                         practitionernote = value9;
                                         var sql = "UPDATE Practitioner SET practitioner_name = @practitioner_name, specialty = @specialty, address = @address, phone = @phone, fax = @fax, email = @email, web_link = @weblink, location = @location, note = @note WHERE PractitionerID = @id";
                                         string? dbPath = Path.Combine(folderPath!, databasename!);
-                                        string? cs = $"Data Source={dbPath};Version=3;";
+                                        string? cs = Db.Cs(dbPath);
                                         using SQLiteConnection conn = new(cs);
                                         conn.Open();
                                         using SQLiteCommand cmd = new(sql, conn);
@@ -2218,7 +2218,7 @@ namespace My_Medical_Database
                                        "@name, @location, @phone, @fax, @weblink, @note)";
 
                                     string? dbPath = Path.Combine(folderPath!, databasename!);
-                                    string? cs = $"Data Source={dbPath};Version=3;";
+                                    string? cs = Db.Cs(dbPath);
                                     using SQLiteConnection conn = new(cs);
                                     conn.Open();
                                     using SQLiteCommand cmd = new(sql, conn);
@@ -2250,7 +2250,7 @@ namespace My_Medical_Database
                                         pharmacynote = f7.noteBox.Text;
                                         var sql = "UPDATE Pharmacy SET pharmacy_name = @name, location = @location, phone = @phone, fax = @fax, web_link = @weblink, note = @note WHERE ID = @id";
                                         string? dbPath = Path.Combine(folderPath!, databasename!);
-                                        string? cs = $"Data Source={dbPath};Version=3;";
+                                        string? cs = Db.Cs(dbPath);
                                         using SQLiteConnection conn = new(cs);
                                         conn.Open();
                                         using SQLiteCommand cmd = new(sql, conn);

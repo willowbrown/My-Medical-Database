@@ -14,7 +14,33 @@ namespace My_Medical_Database
         /// <summary>Full path of the selected profile's database file.</summary>
         public static string CurrentPath => Path.Combine(Folder, Settings.Default.CurrentDatabase ?? "");
 
-        public static string CurrentConnectionString => $"Data Source={CurrentPath};Version=3;";
+        /// <summary>
+        /// Connection string for any of the app's database files, including the encryption key.
+        /// Every connection must go through this, or SQLCipher sees the file as "not a database".
+        /// </summary>
+        public static string Cs(string path) =>
+            $"Data Source={path};Version=3;Password=\"{KeyStore.SqlCipherKeyLiteral}\";";
+
+        /// <summary>
+        /// Foreign keys stay off, as they were with plain SQLite. The SQLCipher build turns them on by default,
+        /// and several link tables in CreateDatabase reference columns that don't exist (e.g. Medication(ID)
+        /// instead of MedicationID), which makes deleting a medication or practitioner fail with
+        /// "foreign key mismatch". "Foreign Keys=False" in the connection string is ignored by System.Data.SQLite
+        /// (it only ever turns them on), so switch them off as each connection opens. Every connection gets its
+        /// string from Cs(), so this static constructor always runs before the first one opens.
+        /// </summary>
+        static Db()
+        {
+            SQLiteConnection.Changed += (sender, e) =>
+            {
+                if (e.EventType != SQLiteConnectionEventType.Opened || sender is not SQLiteConnection conn) return;
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "PRAGMA foreign_keys = OFF";
+                cmd.ExecuteNonQuery();
+            };
+        }
+
+        public static string CurrentConnectionString => Cs(CurrentPath);
 
         public static SQLiteConnection OpenCurrent()
         {
