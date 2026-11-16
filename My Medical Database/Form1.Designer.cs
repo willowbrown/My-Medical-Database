@@ -269,6 +269,7 @@
             dataGridView1.Size = new Size(1630, 440);
             dataGridView1.TabIndex = 0;
             dataGridView1.CellDoubleClick += dataGridView1_CellDoubleClick;
+            dataGridView1.DataBindingComplete += DataGridView1_DataBindingComplete;
             // 
             // button1
             // 
@@ -437,6 +438,7 @@
             deleteProfileToolStripMenuItem.Name = "deleteProfileToolStripMenuItem";
             deleteProfileToolStripMenuItem.Size = new Size(160, 22);
             deleteProfileToolStripMenuItem.Text = "Delete Profile";
+            deleteProfileToolStripMenuItem.Click += DeleteProfileBtn_Click;
             // 
             // MedicalHistoryBtn
             // 

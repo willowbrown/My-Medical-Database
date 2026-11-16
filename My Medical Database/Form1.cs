@@ -96,10 +96,17 @@ namespace My_Medical_Database
             InitializeComponent();
             CleanUpTempDocuments();
             FormClosed += (_, _) => CleanUpTempDocuments();
+            dataGridView1.SizeChanged += (_, _) => AutoSizeGridColumns();
 
             modding = "";
             Directory.CreateDirectory(folderPath!);   // CreateFile fails if the mmd folder doesn't exist yet
             if (!File.Exists(maindatabasename)) CreateMainDatabase();
+
+            // The last-used profile is kept in the main database, so every build of the app (Debug, x64, ...)
+            // opens the same one. Visual Studio gives each build its own Settings file, which used to differ.
+            string? lastUsed = GetAppState("current_database");
+            if (!string.IsNullOrEmpty(lastUsed) && File.Exists(Path.Combine(folderPath!, lastUsed)))
+                Settings.Default.CurrentDatabase = lastUsed;
 
             if (!CheckIfDataInMainDatabase())
             {
@@ -204,6 +211,35 @@ namespace My_Medical_Database
             profileID = null;
             Settings.Default.CurrentProfileID = GetProfileRowId() ?? 0;
             Settings.Default.Save();
+            SetAppState("current_database", dbName);
+        }
+
+        // ---------- Small key/value store in the main database (shared by every build of the app) ----------
+
+        private static SQLiteConnection OpenMain()
+        {
+            var conn = new SQLiteConnection($"Data Source={maindatabasename};Version=3;");
+            conn.Open();
+            using var create = new SQLiteCommand("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT)", conn);
+            create.ExecuteNonQuery();
+            return conn;
+        }
+
+        private static string? GetAppState(string key)
+        {
+            using var conn = OpenMain();
+            using var cmd = new SQLiteCommand("SELECT value FROM app_state WHERE key = @k", conn);
+            cmd.Parameters.AddWithValue("@k", key);
+            return cmd.ExecuteScalar() as string;
+        }
+
+        private static void SetAppState(string key, string value)
+        {
+            using var conn = OpenMain();
+            using var cmd = new SQLiteCommand("INSERT INTO app_state (key, value) VALUES (@k, @v) ON CONFLICT(key) DO UPDATE SET value = excluded.value", conn);
+            cmd.Parameters.AddWithValue("@k", key);
+            cmd.Parameters.AddWithValue("@v", value);
+            cmd.ExecuteNonQuery();
         }
 
         private static int? GetProfileRowId()
@@ -1130,8 +1166,83 @@ namespace My_Medical_Database
         {
             if (FormIsOpen()) return;
             var section = Sections.ForKey(groupBox1.Text);
-            if (section != null) DeleteSelected(section);
-            else MessageBox.Show("Delete isn't available for this list yet.");
+            if (section != null) { DeleteSelected(section); return; }
+            if (!OlderLists.TryGetValue(groupBox1.Text, out var list)) return;
+
+            if (dataGridView1.SelectedRows.Count == 0 || dataGridView1.SelectedRows[0].Cells[list.IdColumn].Value is null or DBNull)
+            {
+                MessageBox.Show("Select a row to delete first.");
+                return;
+            }
+            int id = Convert.ToInt32(dataGridView1.SelectedRows[0].Cells[list.IdColumn].Value);
+            string name = Convert.ToString(dataGridView1.SelectedRows[0].Cells[list.NameColumn].Value) ?? "";
+            if (MessageBox.Show($"Delete the {list.Singular} \"{name}\"? This cannot be undone.", "Confirm Delete",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            using (var conn = Db.OpenCurrent())
+            using (var tx = conn.BeginTransaction())
+            {
+                if (list.Table == "Practitioner")
+                {
+                    // Records that pointed at this practitioner keep their data, just without a practitioner.
+                    foreach (var (t, c) in new[] { ("Allergy", "practioner_id"), ("Condition", "practioner_id"), ("Note", "practitioner_id") })
+                    {
+                        using var clear = new SQLiteCommand($"UPDATE {t} SET {c} = NULL WHERE {c} = @id", conn, tx);
+                        clear.Parameters.AddWithValue("@id", id);
+                        clear.ExecuteNonQuery();
+                    }
+                }
+                using var cmd = new SQLiteCommand($"DELETE FROM {list.Table} WHERE {list.IdColumn} = @id", conn, tx);
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.ExecuteNonQuery();
+                tx.Commit();
+            }
+            RefreshCurrentView();
+        }
+
+        /// <summary>The lists that use their own forms (Form4-7) rather than RecordEditorForm.</summary>
+        private sealed record OlderList(string Table, string IdColumn, string NameColumn, string Singular);
+
+        private static readonly Dictionary<string, OlderList> OlderLists = new()
+        {
+            ["Medication List"] = new("Medication", "MedicationID", "medication_name", "medication"),
+            ["Allergies"] = new("Allergy", "ID", "allergy_name", "allergy"),
+            ["Practitioner List"] = new("Practitioner", "PractitionerID", "practitioner_name", "practitioner"),
+            ["Pharmacy List"] = new("Pharmacy", "ID", "pharmacy_name", "pharmacy"),
+        };
+
+        /// <summary>Show Delete whenever a deletable list has rows (runs after every grid refresh).</summary>
+        private void DataGridView1_DataBindingComplete(object? sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            bool deletable = Sections.ForKey(groupBox1.Text) != null || OlderLists.ContainsKey(groupBox1.Text);
+            button3.Visible = deletable && dataGridView1.Rows.Count > 0 && !MdiChildren.Any(c => !c.IsDisposed && c.Visible);
+
+            // The Show... methods set column visibility/headers right after binding; size columns once they finish.
+            if (IsHandleCreated) BeginInvoke(AutoSizeGridColumns);
+        }
+
+        private const int MinColumnWidth = 70, MaxColumnWidth = 350;
+
+        /// <summary>Fit each visible column to its header and on-screen contents (capped), and let the last one fill.</summary>
+        private void AutoSizeGridColumns()
+        {
+            var visible = dataGridView1.Columns.Cast<DataGridViewColumn>()
+                .Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
+            if (visible.Count == 0) return;
+
+            foreach (var col in visible)
+            {
+                col.AutoSizeMode = DataGridViewAutoSizeColumnMode.NotSet;
+                int fit = col.GetPreferredWidth(DataGridViewAutoSizeColumnMode.DisplayedCells, true);
+                int header = col.GetPreferredWidth(DataGridViewAutoSizeColumnMode.ColumnHeader, true);
+                col.Width = Math.Clamp(Math.Max(fit, header) + 12, MinColumnWidth, MaxColumnWidth);
+            }
+
+            // Spread any spare width into the last column instead of leaving a grey gap.
+            int used = visible.Sum(c => c.Width);
+            int available = dataGridView1.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
+            if (used < available) visible[^1].Width += available - used;
         }
 
         private void ShowContacts()
@@ -1468,6 +1579,63 @@ namespace My_Medical_Database
             f3.BringToFront();
         }
 
+        private void DeleteProfileBtn_Click(object? sender, EventArgs e)
+        {
+            if (FormIsOpen()) return;
+            if (profileBox.SelectedItem is not ProfileItem p)
+            {
+                MessageBox.Show("There is no profile selected to delete.");
+                return;
+            }
+            string deletedFolder = Path.Combine(folderPath!, "Deleted");
+            if (MessageBox.Show($"Delete the profile \"{p.Display}\" and all of its medical records?\n\n" +
+                                $"Its database file will be moved to:\n{deletedFolder}\nso it can be recovered if this was a mistake.",
+                    "Delete Profile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            // Release the file (pooled connections / undisposed commands keep it open) and move it aside.
+            dataGridView1.DataSource = null;
+            SQLiteConnection.ClearAllPools();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            string source = Path.Combine(folderPath!, p.DbName);
+            string target = Path.Combine(deletedFolder, $"{Path.GetFileName(p.DbName)}_{DateTime.Now:yyyyMMdd_HHmmss}");
+            try
+            {
+                Directory.CreateDirectory(deletedFolder);
+                if (File.Exists(source)) File.Move(source, target);
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show("The profile could not be deleted because its file is in use:\n\n" + ex.Message);
+                RefreshCurrentView();
+                return;
+            }
+
+            using (var main = new SQLiteConnection($"Data Source={maindatabasename};Version=3;"))
+            {
+                main.Open();
+                using var cmd = new SQLiteCommand("DELETE FROM user WHERE database_name = @db", main);
+                cmd.Parameters.AddWithValue("@db", p.DbName);
+                cmd.ExecuteNonQuery();
+            }
+
+            if (CheckIfDataInMainDatabase())
+            {
+                LoadProfiles();                 // the deleted one is gone, so this selects another profile
+                MedicationsBtn.PerformClick();
+            }
+            else
+            {
+                // That was the last profile: start fresh, like the first time the app runs.
+                profileBox.Items.Clear();
+                Settings.Default.CurrentDatabase = NewDatabaseName();
+                Settings.Default.Save();
+                CreateDatabase(CurrentDbPath());
+                AddDataToDatabase(Settings.Default.CurrentDatabase!);
+            }
+        }
+
         /// <summary>Undo a cancelled "Add New Profile": go back to the previous profile and remove the empty file.</summary>
         private void AbandonNewProfile()
         {
@@ -1604,6 +1772,7 @@ namespace My_Medical_Database
 
         private void Form1_Shown(object sender, EventArgs e)
         {
+            AutoSizeGridColumns();   // the first list loads before the window exists
             return;
             // var pdnames = firstname + "_" + lastname + ".db";
             ShowMedList();
