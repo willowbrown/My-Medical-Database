@@ -1636,6 +1636,11 @@ namespace My_Medical_Database
             }
         }
 
+        private void ExportKeyMenuItem_Click(object? sender, EventArgs e)
+        {
+            KeyStore.ExportInteractive(this);
+        }
+
         /// <summary>Undo a cancelled "Add New Profile": go back to the previous profile and remove the empty file.</summary>
         private void AbandonNewProfile()
         {

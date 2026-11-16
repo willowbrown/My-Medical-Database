@@ -34,16 +34,6 @@
             statusStrip1 = new StatusStrip();
             groupBox1 = new GroupBox();
             panel1 = new Panel();
-            label13 = new Label();
-            label12 = new Label();
-            label11 = new Label();
-            label10 = new Label();
-            label9 = new Label();
-            label8 = new Label();
-            label7 = new Label();
-            label6 = new Label();
-            label5 = new Label();
-            label4 = new Label();
             dataGridView1 = new DataGridView();
             button1 = new Button();
             EditSelectedBtn = new Button();
@@ -60,6 +50,7 @@
             editProfileBtn = new ToolStripMenuItem();
             deleteProfileToolStripMenuItem = new ToolStripMenuItem();
             exportKeyMenuItem = new ToolStripMenuItem();
+            profileMenuSeparator = new ToolStripSeparator();
             MedicalHistoryBtn = new Button();
             ContactsBtn = new Button();
             pictureBox1 = new PictureBox();
@@ -127,9 +118,6 @@
             // 
             // panel1
             // 
-            // label4..label13 were fixed medication headings ("Name of Medicine", "Dosage", ...) drawn above
-            // the grid. They never changed, so every list looked like the medication list. The grid now
-            // shows its own column headers, which each Show... method sets for its list.
             panel1.Controls.Add(dataGridView1);
             panel1.Dock = DockStyle.Fill;
             panel1.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
@@ -137,116 +125,6 @@
             panel1.Name = "panel1";
             panel1.Size = new Size(1630, 483);
             panel1.TabIndex = 0;
-            // 
-            // label13
-            // 
-            label13.AutoSize = true;
-            label13.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label13.ForeColor = Color.Black;
-            label13.Location = new Point(495, 24);
-            label13.Name = "label13";
-            label13.Size = new Size(88, 17);
-            label13.TabIndex = 10;
-            label13.Text = "Reason/Note";
-            // 
-            // label12
-            // 
-            label12.AutoSize = true;
-            label12.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label12.ForeColor = Color.Black;
-            label12.Location = new Point(1073, 24);
-            label12.Name = "label12";
-            label12.Size = new Size(64, 17);
-            label12.TabIndex = 9;
-            label12.Text = "End Date";
-            // 
-            // label11
-            // 
-            label11.AutoSize = true;
-            label11.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label11.ForeColor = Color.Black;
-            label11.Location = new Point(888, 24);
-            label11.Name = "label11";
-            label11.Size = new Size(70, 17);
-            label11.TabIndex = 8;
-            label11.Text = "Start Date";
-            // 
-            // label10
-            // 
-            label10.AutoSize = true;
-            label10.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label10.ForeColor = Color.Black;
-            label10.Location = new Point(1517, 24);
-            label10.Name = "label10";
-            label10.Size = new Size(62, 17);
-            label10.TabIndex = 7;
-            label10.Text = "Refill On";
-            // 
-            // label9
-            // 
-            label9.AutoSize = true;
-            label9.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label9.ForeColor = Color.Black;
-            label9.Location = new Point(1416, 23);
-            label9.Name = "label9";
-            label9.Size = new Size(63, 17);
-            label9.TabIndex = 6;
-            label9.Text = "On Hand";
-            // 
-            // label8
-            // 
-            label8.AutoSize = true;
-            label8.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label8.ForeColor = Color.Black;
-            label8.Location = new Point(1260, 24);
-            label8.Name = "label8";
-            label8.Size = new Size(68, 17);
-            label8.TabIndex = 5;
-            label8.Text = "Pharmacy";
-            // 
-            // label7
-            // 
-            label7.AutoSize = true;
-            label7.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label7.ForeColor = Color.Black;
-            label7.Location = new Point(737, 23);
-            label7.Name = "label7";
-            label7.Size = new Size(69, 17);
-            label7.TabIndex = 4;
-            label7.Text = "Prescriber";
-            // 
-            // label6
-            // 
-            label6.AutoSize = true;
-            label6.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label6.ForeColor = Color.Black;
-            label6.Location = new Point(296, 23);
-            label6.Name = "label6";
-            label6.Size = new Size(71, 17);
-            label6.TabIndex = 3;
-            label6.Text = "Frequency";
-            // 
-            // label5
-            // 
-            label5.AutoSize = true;
-            label5.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            label5.ForeColor = Color.Black;
-            label5.Location = new Point(191, 24);
-            label5.Name = "label5";
-            label5.Size = new Size(54, 17);
-            label5.TabIndex = 2;
-            label5.Text = "Dosage";
-            // 
-            // label4
-            // 
-            label4.AutoSize = true;
-            label4.Font = new Font("Segoe UI Black", 9.75F, FontStyle.Bold);
-            label4.ForeColor = Color.Black;
-            label4.Location = new Point(3, 24);
-            label4.Name = "label4";
-            label4.Size = new Size(124, 17);
-            label4.TabIndex = 1;
-            label4.Text = "Name of Medicine";
             // 
             // dataGridView1
             // 
@@ -416,9 +294,9 @@
             // 
             // contextMenuStrip2
             // 
-            contextMenuStrip2.Items.AddRange(new ToolStripItem[] { addNewProfileBtn, editProfileBtn, deleteProfileToolStripMenuItem, new ToolStripSeparator(), exportKeyMenuItem });
+            contextMenuStrip2.Items.AddRange(new ToolStripItem[] { addNewProfileBtn, editProfileBtn, deleteProfileToolStripMenuItem, profileMenuSeparator, exportKeyMenuItem });
             contextMenuStrip2.Name = "contextMenuStrip2";
-            contextMenuStrip2.Size = new Size(161, 70);
+            contextMenuStrip2.Size = new Size(181, 98);
             // 
             // addNewProfileBtn
             // 
@@ -446,7 +324,12 @@
             exportKeyMenuItem.Name = "exportKeyMenuItem";
             exportKeyMenuItem.Size = new Size(180, 22);
             exportKeyMenuItem.Text = "Export Backup Key...";
-            exportKeyMenuItem.Click += (_, _) => KeyStore.ExportInteractive(this);
+            exportKeyMenuItem.Click += ExportKeyMenuItem_Click;
+            //
+            // profileMenuSeparator
+            //
+            profileMenuSeparator.Name = "profileMenuSeparator";
+            profileMenuSeparator.Size = new Size(177, 6);
             // 
             // MedicalHistoryBtn
             // 
@@ -714,6 +597,7 @@
         private ContextMenuStrip contextMenuStrip2;
         private ToolStripMenuItem deleteProfileToolStripMenuItem;
         private ToolStripMenuItem exportKeyMenuItem;
+        private ToolStripSeparator profileMenuSeparator;
         private PictureBox pictureBox1;
         private Label label1;
         private Panel panel1;
@@ -729,20 +613,10 @@
         private Panel panel2;
         private Label label3;
         private Label label2;
-        private Label label4;
-        private Label label5;
         private Label fromDateBox;
         private Label toDateBox;
-        private Label label6;
         public Button button3;
         public Button cancelBtn;
-        private Label label7;
-        private Label label8;
-        private Label label10;
-        private Label label9;
-        private Label label13;
-        private Label label12;
-        private Label label11;
         private ComboBox profileBox;
     }
 }
