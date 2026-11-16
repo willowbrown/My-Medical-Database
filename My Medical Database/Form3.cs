@@ -52,7 +52,7 @@ namespace My_Medical_Database
             if (heightBox.Text == "") return;
             if (currentMode == InputMode.HeightBox)
             {
-                double cm = Convert.ToInt32(heightBox.Text);
+                if (!double.TryParse(heightBox.Text, out double cm)) return;   // ignore non-numbers while typing
                 double inches = cm / 2.54;
                 double feet = Math.Floor(inches / 12);
                 double remainingInches = inches % 12;
@@ -66,10 +66,10 @@ namespace My_Medical_Database
             if (feetBox.Text == "") return;
             if (currentMode == InputMode.FeetInch)
             {
-                if (Convert.ToInt32(feetBox.Text) < 9 && Convert.ToInt32(inchBox.Text) < 12)
+                if (!int.TryParse(feetBox.Text, out int ft)) return;
+                if (!int.TryParse(inchBox.Text, out int inch)) inch = 0;
+                if (ft < 9 && inch < 12)
                 {
-                    int ft = Convert.ToInt32(feetBox.Text);
-                    int inch = Convert.ToInt32(inchBox.Text);
                     if (ft < 9 && inch >= 0)
                     {
                         double centimeters = (ft * 12 + inch) * 2.54;
@@ -86,10 +86,10 @@ namespace My_Medical_Database
             if (inchBox.Text == "") return;
             if (currentMode == InputMode.FeetInch)
             {
-                if (Convert.ToInt32(feetBox.Text) < 9 && Convert.ToDouble(inchBox.Text) < 12)
+                if (!int.TryParse(inchBox.Text, out int inch)) return;
+                if (!int.TryParse(feetBox.Text, out int ft)) ft = 0;
+                if (ft < 9 && inch < 12)
                 {
-                    int ft = Convert.ToInt32(feetBox.Text);
-                    int inch = Convert.ToInt32(inchBox.Text);
                     if (ft < 9 && inch >= 0)
                     {
                         double centimeters = (ft * 12 + inch) * 2.54;
@@ -134,58 +134,36 @@ namespace My_Medical_Database
         private void Form3_Load(object sender, EventArgs e)
         {                       
             if (_modding == "Editing")
-            {                
+            {
                 byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
                 byte[] iv = new byte[16];
-                var sql = "SELECT first_name, last_name , birth_date, gender, Height_centimeters, database_id, blood_type FROM profile WHERE id = @id";
-                string? dbPath = folderPath!+ Settings.Default.CurrentDatabase.ToString();
-                string? cs = $"Data Source={dbPath};Version=3;";
-
-                using var connection = new SQLiteConnection(cs);
-                connection.Open();
+                const string sql = "SELECT first_name, last_name, birth_date, gender, height_centimeters, database_id, blood_type FROM profile WHERE ID = @id";
+                using var connection = Db.OpenCurrent();
                 using var cmd1 = new SQLiteCommand(sql, connection);
-                cmd1.Parameters.AddWithValue("id", _recordId);
-                SQLiteDataReader reader = cmd1.ExecuteReader();
-                if (reader.HasRows)
+                cmd1.Parameters.AddWithValue("@id", _recordId);
+                using SQLiteDataReader reader = cmd1.ExecuteReader();
+                if (reader.Read())
                 {
-                    reader.Read();
-                    firstNameBox.Text = DecryptString(reader.GetString(0), key, iv);
-                    lastNameBox.Text = DecryptString(reader.GetString(1), key, iv);
-                    birthDatePicker.Value = DateTime.Parse(reader.GetString(2));
-                    genderComboBox.Text = reader.GetString(3);
-                    heightBox.Text = reader.GetDouble(4).ToString();
-                    label13.Text = reader.GetInt32(5).ToString();
-                    bloodTypeComboBox.Text = reader.GetString(6);
+                    firstNameBox.Text = SafeDecrypt(reader.Str(0), key, iv);
+                    lastNameBox.Text = SafeDecrypt(reader.Str(1), key, iv);
+                    if (Db.TryDate(reader.Str(2), out var dob)) birthDatePicker.Value = dob;
+                    genderComboBox.Text = reader.Str(3);
+                    heightBox.Text = reader.Str(4);
+                    label13.Text = reader.Str(5);
+                    bloodTypeComboBox.Text = reader.Str(6);
                 }
             }
-            else
-            {                
-                if (_modding == "Inserting")
-                {                    
-                    byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-                    byte[] iv = new byte[16];
-                    var sql = "SELECT first_name, last_name , birth_date, gender, Height_centimeters, database_id, blood_type FROM profile WHERE id = @id";
-                    string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-                    string? cs = $"Data Source={dbPath};Version=3;";
-                    using var connection = new SQLiteConnection(cs);
-                    connection.Open();
-                    using var cmd1 = new SQLiteCommand(sql, connection);
-                    cmd1.Parameters.AddWithValue("id", Settings.Default.CurrentProfileID);
-                    SQLiteDataReader reader = cmd1.ExecuteReader();
-                    if (reader.HasRows)
-                    {
-                        reader.Read();
-                        firstNameBox.Text = DecryptString(reader.GetString(0), key, iv);
-                        lastNameBox.Text = DecryptString(reader.GetString(1), key, iv);
-                        birthDatePicker.Value = DateTime.Parse(reader.GetString(2));
-                        genderComboBox.Text = reader.GetString(3);
-                        heightBox.Text = reader.GetDouble(4).ToString();
-                        label13.Text = reader.GetInt32(5).ToString();
-                        bloodTypeComboBox.Text = reader.GetString(6);                       
-                    }
-                    firstNameBox.Focus();
-                }               
-            }
-        }        
+            // When adding a new profile the form starts blank.
+            firstNameBox.Focus();
+        }
+
+        /// <summary>Names are stored encrypted; fall back to the raw text for older unencrypted rows.</summary>
+        private static string SafeDecrypt(string text, byte[] key, byte[] iv)
+        {
+            if (text.Length == 0) return "";
+            try { return DecryptString(text, key, iv); }
+            catch (FormatException) { return text; }
+            catch (CryptographicException) { return text; }
+        }
     }
 }

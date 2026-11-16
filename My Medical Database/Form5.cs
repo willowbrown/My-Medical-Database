@@ -1,26 +1,16 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Data.SQLite;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
+﻿using System.Data.SQLite;
 
 namespace My_Medical_Database
 {
     public partial class Form5 : Form
     {
-
-        // Form1 form1 = new Form1();
-        private static string folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments);
-        public static string dbPath = Path.Combine(folderPath, Form1.databasename!);
-        private static string cs = $"Data Source={dbPath};Version=3;";
         public int _recordId;
         public string _databasename;
         public string _modding;
-        private static int? practitionerid;
 
+        // PractitionerIDs in the same order as practitionerComboBox.Items (index 0 = "(none)").
+        private readonly List<int?> _practitionerIds = [];
+        private int? _loadedPractitionerId;
 
         public string allergy_name => allergyNameBox.Text;
         public string type_name => typeComboBox.Text;
@@ -30,84 +20,61 @@ namespace My_Medical_Database
         public string practitioner => practitionerComboBox.Text;
         public string note_name => noteBox.Text;
 
+        /// <summary>The selected practitioner's ID, or null for none.</summary>
+        public int? PractitionerId =>
+            practitionerComboBox.SelectedIndex >= 0 && practitionerComboBox.SelectedIndex < _practitionerIds.Count
+                ? _practitionerIds[practitionerComboBox.SelectedIndex]
+                : null;
 
         public Form5(int recordId, string databasename, string modding)
         {
             InitializeComponent();
             _recordId = recordId;
             _databasename = databasename;
-            _modding = modding;
-            this.Load += Form5_Load!;
-            Form1 f = new();
-            f.AddBtn.Visible = false;
-            f.SaveBtn.Visible = true;
+            _modding = modding;   // Load is wired in the designer
         }
 
         private void Form5_Load(object sender, EventArgs e)
         {
-            Form1 f1 = new();
-            GetPractitionersName();
             if (_modding == "Editing")
             {
-                using var conn = new SQLiteConnection(cs);
-                conn.Open();
-
-                string sql = "SELECT allergy_name, type, severity, start_date, end_date, practitioner_id, note FROM allergy WHERE id = @id";
+                using var conn = Db.OpenCurrent();
+                const string sql = "SELECT allergy_name, type, severity, start_date, end_date, practioner_id, note FROM Allergy WHERE ID = @id";
                 using var cmd = new SQLiteCommand(sql, conn);
                 cmd.Parameters.AddWithValue("@id", _recordId);
                 using var reader = cmd.ExecuteReader();
                 if (reader.Read())
                 {
-                    allergyNameBox.Text = reader.GetString(0);
-                    typeComboBox.Text = reader.GetString(1);
-                    severityComboBox.Text = reader.GetString(2);
-                    dateStartedTimePicker.Value = DateTime.Parse(reader.GetString(3));
-                    dateEndedTimePicker.Value = DateTime.Parse(reader.GetString(4));
-                    practitionerid = reader.GetInt32(5);
-                    noteBox.Text = reader.GetString(6);
+                    allergyNameBox.Text = reader.Str(0);
+                    typeComboBox.Text = reader.Str(1);
+                    severityComboBox.Text = reader.Str(2);
+                    if (Db.TryDate(reader.Str(3), out var start)) dateStartedTimePicker.Value = start;
+                    if (Db.TryDate(reader.Str(4), out var end)) dateEndedTimePicker.Value = end;
+                    _loadedPractitionerId = reader.IntOrNull(5);
+                    noteBox.Text = reader.Str(6);
                 }
             }
-            else
-            {
-                if (_modding == "Inserting")
-                {
-                }
-            }
-            f1.groupBox1.Visible = false;
-            f1.AddBtn.Visible = false;
-            f1.EditBtn.Visible = false;
-            f1.SaveBtn.Visible = true;
-            return;
+            LoadPractitioners();
         }
-       
-      
 
-
-        private void GetPractitionersName()
+        private void LoadPractitioners()
         {
-            
-            string? dbPath = Path.Combine(folderPath!, _databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            string? sql = "SELECT practitioner_name FROM Practitioner WHERE PractitionerID = @id";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            cmd.Parameters.Clear();
-            cmd.Parameters.AddWithValue("@id", 1);
-            using SQLiteDataReader? reader = cmd.ExecuteReader();
             practitionerComboBox.Items.Clear();
-            reader.Read();
+            _practitionerIds.Clear();
+            practitionerComboBox.Items.Add("(none)");
+            _practitionerIds.Add(null);
+
+            using var conn = Db.OpenCurrent();
+            using var cmd = new SQLiteCommand("SELECT PractitionerID, practitioner_name FROM Practitioner ORDER BY practitioner_name", conn);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
             {
-                // Assuming the practitioner's name is in the "practitioner_name" column
-
-                //  var practitionerNameObj = reader["practitioner_name"];
-                //   if (practitionerNameObj is string practitionerName && !string.IsNullOrWhiteSpace(practitionerName))
-                // {
-
-                practitionerComboBox?.Items?.Add(reader.GetString(0));
-                practitionerComboBox?.SelectedIndex = 0;
-                //  }
+                _practitionerIds.Add(reader.GetInt32(0));
+                practitionerComboBox.Items.Add(reader.Str(1));
             }
+
+            int idx = _practitionerIds.IndexOf(_loadedPractitionerId);
+            practitionerComboBox.SelectedIndex = idx >= 0 ? idx : 0;
         }
     }
 }

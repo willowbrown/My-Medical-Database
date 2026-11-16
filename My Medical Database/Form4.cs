@@ -14,9 +14,7 @@ namespace My_Medical_Database
 
         private int? _recordId;
         private string? _databasename;
-        private string? _modding;       
-        private string? practitionername;
-        private string? pharmacyname;
+        private string? _modding;
 
      
         public string med_name => medNameBox.Text;
@@ -28,10 +26,10 @@ namespace My_Medical_Database
         public string Dose_quant => freqCountBox.Text;
         public string Strength => DosageBox.Text;
         public string Num_of_intv => freqTimeBox.Text;
-        public string Pract_id => practitionername!;
+        public string Pract_id => practitionerBox.Text;   // stored in medication.practitioner_name
         public string Start_date => startDateBox.Text;
         public string End_date => endDateBox.Text;
-        public string Pharm_id => pharmacyname!;
+        public string Pharm_id => pharmacyBox.Text;       // stored in medication.pharmacy_name
         public string Last_update => lastUpdatedBox.Text;
         public string quantonhand => quantityOnHandBox.Text;
         public string Refill_date => refillBox.Text;
@@ -52,78 +50,72 @@ namespace My_Medical_Database
 
         private void Form4_Load(object? sender, EventArgs e)
         {
-            if (_modding == "Editing")
+            using var conn = Db.OpenCurrent();
+
+            // Prescriber and pharmacy drop-downs: real names, for both adding and editing.
+            FillNames(conn, practitionerBox, "SELECT practitioner_name FROM Practitioner ORDER BY practitioner_name");
+            FillNames(conn, pharmacyBox, "SELECT pharmacy_name FROM Pharmacy ORDER BY pharmacy_name");
+
+            if (_modding != "Editing") return;
+
+            const string sql = @"SELECT medication_name, dosage_unit_name, dosage_form_name, frequency_interval_name, reason_note,
+                                        dose_quantity, strength, number_of_intervals, practitioner_name, start_date, end_date,
+                                        pharmacy_name, last_update, quantity_on_hand, refill_date
+                                 FROM Medication WHERE MedicationID = @id";
+            using var comm = new SQLiteCommand(sql, conn);
+            comm.Parameters.AddWithValue("@id", _recordId);
+            using var reader = comm.ExecuteReader();
+            if (!reader.Read()) return;
+
+            medNameBox.Text = reader.Str(0);
+            // dosage_unit_name is saved as "<strength> <unit>", e.g. "10 mg"
+            string[] dosage = reader.Str(1).Split(' ', 2);
+            doseUnitNameBox.Text = dosage.Length > 1 ? dosage[1] : dosage[0];
+            doseFormBox.Text = reader.Str(2);
+            doseReasonBox.Text = reader.Str(4);
+            SetNumber(freqCountBox, reader.Str(5));
+            DosageBox.Text = reader.Str(6);
+            SetNumber(freqDailyBox, reader.Str(7));
+            practitionerBox.Text = reader.Str(8);
+            if (Db.TryDate(reader.Str(9), out var start)) startDateBox.Value = start;
+            if (Db.TryDate(reader.Str(10), out var end)) endDateBox.Value = end;
+            pharmacyBox.Text = reader.Str(11);
+            if (Db.TryDate(reader.Str(12), out var updated)) lastUpdatedBox.Value = updated;
+            quantityOnHandBox.Text = reader.Str(13);
+            if (Db.TryDate(reader.Str(14), out var refill)) refillBox.Value = refill;
+
+            // frequency_interval_name is e.g. "2 Tablets Every 4 Hours" or "Daily..."
+            string fb = reader.Str(3);
+            string[] parts = fb.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int every = Array.FindIndex(parts, p => p.Equals("Every", StringComparison.OrdinalIgnoreCase));
+            if (every >= 0)
             {
-                string dbPath = _databasename!;
-                string cs = $"Data Source={folderPath + Settings.Default.CurrentDatabase};Version=3;";               
-                using var conn = new SQLiteConnection(cs);
-                conn.Open();
-                string comboQuery = "SELECT practitioner_name FROM practitioner";
-                using var cmd = new SQLiteCommand(comboQuery, conn);
-                using (SQLiteDataAdapter da = new(comboQuery, conn))
-                {
-                    DataTable dt = new("practitioner");
-                    da.Fill(dt);
-                    practitionerBox.Items.Clear();
-                    for (int x = 0; x < dt.Rows.Count; x++)
-                    {
-                        practitionerBox.Items.Add(dt.Rows[x].ToString()!);
-                    }
-                }
-                string query = "SELECT pharmacy_name FROM pharmacy ";
-                using (SQLiteDataAdapter da = new(query, conn))
-                {
-                    DataTable dt = new("pharmacy");
-                    da.Fill(dt);
-                    pharmacyBox.Items.Clear();
-                    for (int x = 0; x < dt.Rows.Count; x++)
-                    {
-                        pharmacyBox.Items.Add(dt.Rows[x].ToString()!);
-                    }
-                }
-                conn.Close();
-                string sql = @"SELECT medication_name, dosage_unit_name, dosage_form_name, frequency_interval_name, reason_note, dose_quantity, strength, number_of_intervals, practitioner_name, start_date, end_date, pharmacy_name, last_update, quantity_on_hand, refill_date FROM medication WHERE MedicationID = @id";
-                using var con = new SQLiteConnection(cs);
-                con.Open();
-                using var comm = new SQLiteCommand(sql, con);
-                comm.Parameters.AddWithValue("@id", _recordId);
-                SQLiteDataReader reader = comm.ExecuteReader();
-                while (reader.Read())
-                {
-                    medNameBox.Text = reader.GetString(0);
-                    string? mg = reader.GetString(1);
-                    doseUnitNameBox.Text = mg.Split(" ")[1];
-                    doseFormBox.Text = reader.GetString(2);                   
-                    doseReasonBox.Text = reader.GetString(4);
-                    double? fq = reader.GetDouble(5);
-                    freqCountBox.Text = fq.ToString() + " " + doseFormBox.Text;
-                    DosageBox.Text = reader.GetDouble(6).ToString();
-                    freqDailyBox.Text = reader.GetDouble(7).ToString();
-                 // freqTimeBox.Text = reader.GetString(8);
-                    startDateBox.Text = reader.GetString(9);
-                    endDateBox.Text = reader.GetString(10);
-                    lastUpdatedBox.Text = reader.GetString(12);
-                    quantityOnHandBox.Text = reader.GetDouble(13).ToString();
-                    refillBox.Text = reader.GetString(14);
-                    string fb = reader.GetString(3);
-                    if (fb.Contains(' ')) 
-                    {
-                        frequencyBox.Text = fb.Split(" ")[2];
-                        freqDailyBox.Text = fb.Split(" ")[3];
-                        freqTimeBox.Text = fb.Split(" ")[4];
-                    }
-                    else
-                    {
-                        frequencyBox.Text = fb.Split("Tablet0")[0];
-                    }
-                }
+                frequencyBox.Text = "Every";
+                if (parts.Length > every + 1) SetNumber(freqDailyBox, parts[every + 1]);
+                if (parts.Length > every + 2) freqTimeBox.Text = parts[every + 2];
             }
             else
             {
-                if(_modding == "Inserting")
-                {
+                string[] known = ["Daily", "Hourly", "Weekly", "Monthly", "As Needed"];
+                frequencyBox.Text = known.FirstOrDefault(k => fb.StartsWith(k, StringComparison.OrdinalIgnoreCase)) ?? fb;
+            }
+        }
 
-                }
+        private static void SetNumber(NumericUpDown box, string text)
+        {
+            if (!decimal.TryParse(text, out var n)) return;
+            box.Value = Math.Clamp(n, box.Minimum, box.Maximum);
+        }
+
+        private static void FillNames(SQLiteConnection conn, ComboBox box, string sql)
+        {
+            box.Items.Clear();
+            using var cmd = new SQLiteCommand(sql, conn);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                string name = r.Str(0);
+                if (name.Length > 0 && !box.Items.Contains(name)) box.Items.Add(name);
             }
         }
 
@@ -134,13 +126,8 @@ namespace My_Medical_Database
 
         private void Form4_FormClosed(object sender, FormClosedEventArgs e)
         {
-            Form1 form = new();
-
-            form.groupBox1.Visible = true;
-            form.AddBtn.Visible = true;
-            form.SaveBtn.Visible = false;
-            form.cancelBtn.Visible = false;
-            form.modding = "";
+            // Form1 restores its own buttons after Save/Cancel. (This used to create a hidden
+            // second Form1, which re-ran the whole startup/database code for nothing.)
         }
 
         private void frequencyBox_TextChanged(object sender, EventArgs e)

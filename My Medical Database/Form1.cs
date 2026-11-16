@@ -38,7 +38,16 @@ namespace My_Medical_Database
         private string? dosereason;
         private int? height;
         private static int? databaseid;
-        public static string? databasename;
+        /// <summary>
+        /// The current profile's database file name. Always the saved CurrentDatabase setting, so it can
+        /// never be left unset (it used to be a separate copy that was null on first run, which crashed
+        /// any section opened before the first profile was saved).
+        /// </summary>
+        public static string? databasename
+        {
+            get => Settings.Default.CurrentDatabase;
+            set { if (!string.IsNullOrEmpty(value)) Settings.Default.CurrentDatabase = value; }
+        }
         private string? bloodtype;
         private static string? firstname;
         private static string? lastname;
@@ -85,23 +94,229 @@ namespace My_Medical_Database
         public Form1()
         {
             InitializeComponent();
+            CleanUpTempDocuments();
+            FormClosed += (_, _) => CleanUpTempDocuments();
 
             modding = "";
-            Random rnd = new();
-            int? rndnum = rnd.Next(1, 999999);
-            if (!File.Exists(maindatabasename))
-            {
-                modding = "Inserting";
-                CreateMainDatabase();
-                Settings.Default.CurrentDatabase = rndnum.ToString();
-                Settings.Default.Save();
-                CreateDatabase(Path.Combine(folderPath!, rndnum.ToString()!));
-            }
+            Directory.CreateDirectory(folderPath!);   // CreateFile fails if the mmd folder doesn't exist yet
+            if (!File.Exists(maindatabasename)) CreateMainDatabase();
+
             if (!CheckIfDataInMainDatabase())
             {
-                AddDataToDatabase(rndnum.ToString()!);
+                // No profiles yet: make a database for the first one and ask for its details.
+                if (string.IsNullOrEmpty(Settings.Default.CurrentDatabase) || !File.Exists(CurrentDbPath()))
+                {
+                    Settings.Default.CurrentDatabase = NewDatabaseName();
+                    Settings.Default.Save();
+                }
+                CreateDatabase(CurrentDbPath());
+                AddDataToDatabase(Settings.Default.CurrentDatabase!);
             }
-            if (modding == "") ShowMedList();
+            else
+            {
+                LoadProfiles();
+                ShowMedList();
+            }
+        }
+
+        // ---------- Profiles ----------
+        // Each profile (person) has its own database file in the mmd folder, named with a random number.
+        // The main database's "user" table lists them: database_name + encrypted first/last name.
+
+        private sealed record ProfileItem(string DbName, string Display)
+        {
+            public override string ToString() => Display;
+        }
+
+        private bool loadingProfiles;
+        private string? pendingNewProfileDb;      // set while "Add New Profile" is open
+        private string? previousProfileDb;        // to switch back if that is cancelled
+        private int? editingRecordId;             // row being edited in Form5/6/7
+
+        private static string NewDatabaseName()
+        {
+            var rnd = new Random();
+            string name;
+            do { name = rnd.Next(1, 999999).ToString(); } while (File.Exists(Path.Combine(folderPath!, name)));
+            return name;
+        }
+
+        private static string DecryptName(string? cipher, byte[] key, byte[] iv)
+        {
+            if (string.IsNullOrEmpty(cipher)) return "";
+            try { return DecryptString(cipher, key, iv); }
+            catch (FormatException) { return cipher; }               // older unencrypted value
+            catch (CryptographicException) { return cipher; }
+        }
+
+        /// <summary>Fills the profile drop-down from the main database and selects the current profile.</summary>
+        private void LoadProfiles()
+        {
+            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
+            byte[] iv = new byte[16];
+            var items = new List<ProfileItem>();
+
+            using (var conn = new SQLiteConnection($"Data Source={maindatabasename};Version=3;"))
+            {
+                conn.Open();
+                using var cmd = new SQLiteCommand("SELECT database_name, first_name_encrypted, last_name_encrypted FROM user ORDER BY user_id", conn);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    string db = r.Str(0);
+                    if (db.Length == 0 || !File.Exists(Path.Combine(folderPath!, db))) continue;
+                    string first = DecryptName(r.Str(1), key, iv), last = DecryptName(r.Str(2), key, iv);
+                    items.Add(new ProfileItem(db, $"{last}, {first}"));
+                }
+            }
+
+            loadingProfiles = true;
+            try
+            {
+                profileBox.Items.Clear();
+                foreach (var item in items.OrderBy(i => i.Display, StringComparer.CurrentCultureIgnoreCase))
+                    profileBox.Items.Add(item);
+
+                int idx = -1;
+                for (int i = 0; i < profileBox.Items.Count; i++)
+                    if (((ProfileItem)profileBox.Items[i]).DbName == Settings.Default.CurrentDatabase) { idx = i; break; }
+
+                if (idx < 0 && profileBox.Items.Count > 0)
+                {
+                    idx = 0;   // saved setting is missing or stale: fall back to the first profile
+                    UseProfileDatabase(((ProfileItem)profileBox.Items[0]).DbName);
+                }
+                else if (idx >= 0)
+                {
+                    UseProfileDatabase(Settings.Default.CurrentDatabase!);
+                }
+                profileBox.SelectedIndex = idx;
+            }
+            finally { loadingProfiles = false; }
+        }
+
+        /// <summary>Makes the given database file the current profile everywhere in the app.</summary>
+        private void UseProfileDatabase(string dbName)
+        {
+            Settings.Default.CurrentDatabase = dbName;
+            databasename = dbName;
+            CreateDatabase(CurrentDbPath());   // CREATE TABLE IF NOT EXISTS: adds any tables an older file is missing
+            profileID = null;
+            Settings.Default.CurrentProfileID = GetProfileRowId() ?? 0;
+            Settings.Default.Save();
+        }
+
+        private static int? GetProfileRowId()
+        {
+            using var conn = Db.OpenCurrent();
+            using var cmd = new SQLiteCommand("SELECT ID FROM profile ORDER BY ID LIMIT 1", conn);
+            var v = cmd.ExecuteScalar();
+            return v is null or DBNull ? null : Convert.ToInt32(v);
+        }
+
+        private void ProfileBox_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (loadingProfiles || profileBox.SelectedItem is not ProfileItem p) return;
+            if (p.DbName == Settings.Default.CurrentDatabase) return;
+
+            if (MdiChildren.Length > 0)
+            {
+                MessageBox.Show("Please save or cancel the record you're working on before switching profiles.");
+                loadingProfiles = true;
+                for (int i = 0; i < profileBox.Items.Count; i++)
+                    if (((ProfileItem)profileBox.Items[i]).DbName == Settings.Default.CurrentDatabase) profileBox.SelectedIndex = i;
+                loadingProfiles = false;
+                return;
+            }
+
+            UseProfileDatabase(p.DbName);
+            RefreshCurrentView();
+        }
+
+        /// <summary>Re-shows whichever list is on screen (used after switching profiles).</summary>
+        private void RefreshCurrentView()
+        {
+            var section = Sections.ForKey(groupBox1.Text);
+            if (section != null) { RefreshSection(section); return; }
+            switch (groupBox1.Text)
+            {
+                case "Allergies": AllergiesBtn.PerformClick(); break;
+                case "Practitioner List": PractitionersBtn.PerformClick(); break;
+                case "Pharmacy List": PharmacyBtn.PerformClick(); break;
+                default: MedicationsBtn.PerformClick(); break;
+            }
+        }
+
+        /// <summary>Saves the Add/Edit Profile form (Form3).</summary>
+        private void SaveProfileFromForm(Form3 f3)
+        {
+            string first = f3.firstNameBox.Text.Trim(), last = f3.lastNameBox.Text.Trim();
+            if (first.Length == 0 || last.Length == 0)
+            {
+                MessageBox.Show("Please enter both a first and last name.");
+                return;
+            }
+            object height = double.TryParse(f3.heightBox.Text, out double h) ? h : DBNull.Value;
+
+            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
+            byte[] iv = new byte[16];
+            string encFirst = EncryptString(first, key, iv), encLast = EncryptString(last, key, iv);
+
+            if (modding == "Inserting")
+            {
+                AddDataToMainDatabase(Settings.Default.CurrentDatabase!, first, last);
+                using var conn = Db.OpenCurrent();
+                const string sql = @"INSERT INTO profile (first_name, last_name, birth_date, gender, height_centimeters, database_id, blood_type)
+                                     VALUES (@fname, @lname, @dob, @gender, @height, @databaseid, @bloodtype); SELECT last_insert_rowid();";
+                using var cmd = new SQLiteCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@fname", encFirst);
+                cmd.Parameters.AddWithValue("@lname", encLast);
+                cmd.Parameters.AddWithValue("@dob", f3.birthDatePicker.Value.ToLongDateString());
+                cmd.Parameters.AddWithValue("@gender", f3.genderComboBox.Text);
+                cmd.Parameters.AddWithValue("@height", height);
+                cmd.Parameters.AddWithValue("@databaseid", Db.ParseInt(Settings.Default.CurrentMainDbId));
+                cmd.Parameters.AddWithValue("@bloodtype", f3.bloodTypeComboBox.Text);
+                Settings.Default.CurrentProfileID = Convert.ToInt32(cmd.ExecuteScalar());
+            }
+            else if (modding == "Editing")
+            {
+                using (var conn = Db.OpenCurrent())
+                {
+                    const string sql = @"UPDATE profile SET first_name = @fname, last_name = @lname, birth_date = @dob, gender = @gender,
+                                         height_centimeters = @height, blood_type = @bloodtype WHERE ID = @id";
+                    using var cmd = new SQLiteCommand(sql, conn);
+                    cmd.Parameters.AddWithValue("@fname", encFirst);
+                    cmd.Parameters.AddWithValue("@lname", encLast);
+                    cmd.Parameters.AddWithValue("@dob", f3.birthDatePicker.Value.ToLongDateString());
+                    cmd.Parameters.AddWithValue("@gender", f3.genderComboBox.Text);
+                    cmd.Parameters.AddWithValue("@height", height);
+                    cmd.Parameters.AddWithValue("@bloodtype", f3.bloodTypeComboBox.Text);
+                    cmd.Parameters.AddWithValue("@id", f3._recordId);
+                    cmd.ExecuteNonQuery();
+                }
+                // Keep the name in the main profile list in step.
+                using var main = new SQLiteConnection($"Data Source={maindatabasename};Version=3;");
+                main.Open();
+                using var cmd2 = new SQLiteCommand("UPDATE user SET first_name_encrypted = @fn, last_name_encrypted = @ln WHERE database_name = @db", main);
+                cmd2.Parameters.AddWithValue("@fn", encFirst);
+                cmd2.Parameters.AddWithValue("@ln", encLast);
+                cmd2.Parameters.AddWithValue("@db", Settings.Default.CurrentDatabase);
+                cmd2.ExecuteNonQuery();
+            }
+            else return;
+
+            Settings.Default.CurrentUser = last + ", " + first;
+            Settings.Default.Save();
+            pendingNewProfileDb = null;
+            previousProfileDb = null;
+            f3.Close();
+            modding = "";
+            SaveBtn.Visible = false;
+            cancelBtn.Visible = false;
+            AddBtn.Visible = true;
+            MessageBox.Show("Changes Saved");
+            LoadProfiles();
+            MedicationsBtn.PerformClick();
         }
 
 
@@ -137,35 +352,6 @@ namespace My_Medical_Database
 
 
 
-        private void GetProfileNames()
-        {
-            profileBox.Items.Clear();
-            string? firstname1, firstnameact;
-            string? lastname1, lastnameact;
-            string? sql = "SELECT * FROM profile";
-            string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-            byte[] iv = new byte[16];
-            using (SQLiteConnection conn = new(cs))
-            {
-                conn.Open();
-                using SQLiteCommand cmd = new(sql, conn);
-                var dr = cmd.ExecuteReader();
-                if (dr.HasRows)
-                {
-                    while (dr.Read())
-                    {
-                        firstname1 = dr["first_name"].ToString();
-                        firstnameact = DecryptString(firstname1!, key, iv);
-                        lastname1 = dr["last_name"].ToString();
-                        lastnameact = DecryptString(lastname1!, key, iv);
-                        profileBox.Items.Add(lastnameact + ", " + firstnameact);
-                    }
-                }
-            }
-            profileBox.SelectedIndex = 0;
-        }
 
 
 
@@ -222,6 +408,7 @@ namespace My_Medical_Database
 
         private void AddDataToDatabase(string newdatabase)
         {
+            modding = "Inserting";
             SaveBtn.Visible = true;
             cancelBtn.Visible = false;
             AddBtn.Visible = false;
@@ -263,22 +450,11 @@ namespace My_Medical_Database
 
 
 
-        private static string? Getdatabasename()
-        {
-            string? sql = "SELECT * FROM user";
-            using var conn = new SQLiteConnection($"Data Source={Path.Combine(folderPath!, maindatabasename!)};Version=3;");
-            conn.Open();
-            using var cmd = new SQLiteCommand(sql, conn);
-            using SQLiteDataReader reader = cmd.ExecuteReader();
-            if (reader.HasRows)
-            {
-                reader.Read();
-                var dbNameObj = reader["database_name"];
-                reader.Close();
-                return dbNameObj != null ? dbNameObj.ToString() : string.Empty;
-            }
-            return null;
-        }
+        /// <summary>
+        /// The current profile's database file name. (This used to return the first profile in the
+        /// main database, so with more than one profile everything saved into the wrong person's file.)
+        /// </summary>
+        private static string? Getdatabasename() => Settings.Default.CurrentDatabase;
 
 
 
@@ -318,11 +494,13 @@ namespace My_Medical_Database
 
         private void MedicationsBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             groupBox1.Visible = true;
             dataGridView1.Visible = true;
             panel2.Visible = false;
             groupBox1.Text = "Medication List";
             currentform = "Medication";
+            button3.Visible = false;
             //GetJustNames();
             ShowMedList();
         }
@@ -742,6 +920,7 @@ namespace My_Medical_Database
 
         private void MedicalHistoryBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowFamilyHistory();
         }
@@ -749,7 +928,9 @@ namespace My_Medical_Database
 
         private void AllergiesBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
+            button3.Visible = false;
             currentform = "Allergies";
             EditBtn.Visible = GetAllergyStatus();
             ShowAllergyLists();
@@ -781,21 +962,204 @@ namespace My_Medical_Database
 
 
 
-        private void ShowConditions()
+        /// <summary>
+        /// True (after telling the user) when an add/edit form is open. The section and Add/Delete buttons
+        /// check this so they can't switch lists underneath an unsaved form — e.g. clicking Allergies while
+        /// the first-run "create your profile" form is still open.
+        /// </summary>
+        private bool FormIsOpen()
         {
-            Getdatabasename();
-            string? sql = "SELECT * FROM Condition ORDER BY condition_name ASC";
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            using SQLiteConnection conn = new(cs);
+            var open = MdiChildren.FirstOrDefault(c => !c.IsDisposed && c.Visible);
+            if (open == null) return false;
+            MessageBox.Show(open is Form3 && modding == "Inserting"
+                    ? "Please fill in and save your profile first (or click Cancel)."
+                    : "Please save or cancel the form that's open first.",
+                "My Medical Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            open.BringToFront();
+            return true;
+        }
+
+        // ---------- Shared helpers for the sections edited with RecordEditorForm ----------
+
+        /// <summary>The current profile's database file (the random-number file in the mmd folder).</summary>
+        private static string CurrentDbPath() => Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
+
+        private static DataTable LoadTable(string sql)
+        {
+            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
             conn.Open();
             using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
+            using SQLiteDataAdapter da = new(cmd);
             DataTable dt = new();
             da.Fill(dt);
-            groupBox1.Text = "Conditions";
-            dataGridView1?.DataSource = dt;
+            return dt;
+        }
+
+        /// <summary>Puts the main list back on screen with the right toolbar buttons.</summary>
+        private void ShowList(string title, DataTable dt)
+        {
+            panel2.Visible = false;
+            groupBox1.Text = title;
+            groupBox1.Visible = true;
+            dataGridView1.Visible = true;
+            dataGridView1.DataSource = dt;
+            dataGridView1.BringToFront();
+            AddBtn.Visible = true;
+            SaveBtn.Visible = false;
+            cancelBtn.Visible = false;
+            EditBtn.Visible = dt.Rows.Count > 0;
+            button3.Visible = dt.Rows.Count > 0;   // Delete
+        }
+
+        private void OpenEditor(SectionDef section, int? recordId)
+        {
+            foreach (var open in MdiChildren.OfType<RecordEditorForm>().ToList()) open.Close();
+
+            var editor = new RecordEditorForm(section, CurrentDbPath(), recordId) { MdiParent = this };
+            int available = ClientSize.Height - groupBox1.Top - statusStrip1.Height - 10;
+            if (editor.Height > available) editor.Height = available;   // form scrolls if needed
+            editor.Location = new Point(Math.Max(10, (ClientSize.Width - editor.Width) / 2), groupBox1.Top + 5);
+
+            modding = recordId.HasValue ? "Editing" : "Inserting";
+            groupBox1.Visible = false;
+            AddBtn.Visible = false;
+            EditBtn.Visible = false;
+            button3.Visible = false;
+            SaveBtn.Visible = true;
+            cancelBtn.Visible = true;
+            editor.Show();
+            editor.BringToFront();
+        }
+
+        private void CloseEditor(RecordEditorForm editor, bool saved)
+        {
+            var section = editor.Section;
+            editor.Close();
+            modding = "";
+            if (saved) MessageBox.Show("Changes Saved");
+            RefreshSection(section);
+        }
+
+        private void RefreshSection(SectionDef section)
+        {
+            if (section == Sections.Conditions) ShowConditions();
+            else if (section == Sections.Readings) ShowReadings();
+            else if (section == Sections.Notes) ShowNotes();
+            else if (section == Sections.Insurance) ShowInsurance();
+            else if (section == Sections.Documents) ShowDocuments();
+            else if (section == Sections.FamilyHistory) ShowFamilyHistory();
+            else if (section == Sections.Contacts) ShowContacts();
+        }
+
+        private int? SelectedRecordId(SectionDef section)
+        {
+            if (dataGridView1.SelectedRows.Count == 0) return null;
+            var value = dataGridView1.SelectedRows[0].Cells[section.IdColumn].Value;
+            return value is null or DBNull ? null : Convert.ToInt32(value);
+        }
+
+        private void DeleteSelected(SectionDef section)
+        {
+            var id = SelectedRecordId(section);
+            if (id == null)
+            {
+                MessageBox.Show("Select a row to delete first.");
+                return;
+            }
+            if (MessageBox.Show($"Delete this {section.SingularName.ToLower()} record? This cannot be undone.",
+                    "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
+            conn.Open();
+            using SQLiteCommand cmd = new($"DELETE FROM {section.Table} WHERE {section.IdColumn} = @id", conn);
+            cmd.Parameters.AddWithValue("@id", id);
+            cmd.ExecuteNonQuery();
+            RefreshSection(section);
+        }
+
+        private static readonly string TempDocFolder = Path.Combine(Path.GetTempPath(), "MyMedicalDatabase");
+
+        /// <summary>Writes a stored document to a temp file and opens it with the default program.</summary>
+        private void OpenSelectedDocument()
+        {
+            var id = SelectedRecordId(Sections.Documents);
+            if (id == null) return;
+
+            using SQLiteConnection conn = new($"Data Source={CurrentDbPath()};Version=3;");
+            conn.Open();
+            using SQLiteCommand cmd = new("SELECT file_data, file_name FROM Document WHERE ID = @id", conn);
+            cmd.Parameters.AddWithValue("@id", id);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read() || r.IsDBNull(0))
+            {
+                MessageBox.Show("No file is attached to this document.");
+                return;
+            }
+
+            byte[] data = (byte[])r["file_data"];
+            string name = r.IsDBNull(1) ? "document" : Path.GetFileName(r.GetString(1));
+            Directory.CreateDirectory(TempDocFolder);
+            string path = Path.Combine(TempDocFolder, $"{id}_{name}");
+            File.WriteAllBytes(path, data);
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Could not open the file:\n\n" + ex.Message);
+            }
+        }
+
+        /// <summary>Removes documents that were extracted for viewing, so medical files don't linger in Temp.</summary>
+        private static void CleanUpTempDocuments()
+        {
+            try { if (Directory.Exists(TempDocFolder)) Directory.Delete(TempDocFolder, true); }
+            catch (IOException) { /* a file is still open in another program; try again next time */ }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private void ContactsBtn_Click(object sender, EventArgs e)
+        {
+            if (FormIsOpen()) return;
+            ShowContacts();
+        }
+
+        private void DeleteBtn_Click(object sender, EventArgs e)
+        {
+            if (FormIsOpen()) return;
+            var section = Sections.ForKey(groupBox1.Text);
+            if (section != null) DeleteSelected(section);
+            else MessageBox.Show("Delete isn't available for this list yet.");
+        }
+
+        private void ShowContacts()
+        {
+            var dt = LoadTable("SELECT * FROM Contact ORDER BY contact_name ASC");
+            ShowList("Contacts", dt);
+            dataGridView1.Columns["ID"]!.Visible = false;
+            dataGridView1.Columns["contact_name"]!.HeaderText = "Name";
+            dataGridView1.Columns["contact_name"]!.Width = 200;
+            dataGridView1.Columns["relationship"]!.HeaderText = "Relationship";
+            dataGridView1.Columns["relationship"]!.Width = 150;
+            dataGridView1.Columns["phone"]!.HeaderText = "Phone";
+            dataGridView1.Columns["phone"]!.Width = 150;
+            dataGridView1.Columns["address"]!.HeaderText = "Address";
+            dataGridView1.Columns["address"]!.Width = 300;
+            dataGridView1.Columns["note"]!.HeaderText = "Note";
+            dataGridView1.Columns["note"]!.Width = 400;
+        }
+
+        private void ShowConditions()
+        {
+            var dt = LoadTable("SELECT c.*, p.practitioner_name AS practitioner FROM Condition c " +
+                               "LEFT JOIN Practitioner p ON p.PractitionerID = c.practioner_id ORDER BY c.condition_name ASC");
+            ShowList("Conditions", dt);
             dataGridView1?.Columns["ID"]!.Visible = false;
+            dataGridView1?.Columns["practioner_id"]!.Visible = false;
+            dataGridView1?.Columns["practitioner"]!.HeaderText = "Practitioner";
+            dataGridView1?.Columns["practitioner"]!.Width = 150;
             dataGridView1?.Columns["condition_name"]!.Width = 250;
             dataGridView1?.Columns["condition_name"]!.HeaderText = "Condition";
             dataGridView1?.Columns["type"]!.Width = 300;
@@ -811,25 +1175,19 @@ namespace My_Medical_Database
 
         private void ShowNotes()
         {
-            string? sql = "SELECT * FROM note";
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
-            DataTable dt = new("note");
-            da.Fill(dt);
-            groupBox1.Text = "Notes && Questions";
-            dataGridView1.DataSource =
-            dataGridView1?.DataSource = dt;
+            var dt = LoadTable("SELECT n.*, p.practitioner_name AS practitioner FROM Note n " +
+                               "LEFT JOIN Practitioner p ON p.PractitionerID = n.practitioner_id ORDER BY n.ID DESC");
+            ShowList("Notes && Questions", dt);
             dataGridView1?.Columns["ID"]!.Visible = false;
-            dataGridView1?.Columns["title"]!.HeaderText = "Document Name";
+            dataGridView1?.Columns["title"]!.HeaderText = "Title";
             dataGridView1?.Columns["title"]!.Width = 250;
-            dataGridView1?.Columns["note"]!.HeaderText = "Note";
-            dataGridView1?.Columns["note"]!.Width = dataGridView1.Width - 405;
-            dataGridView1?.Columns["practitioner_id"]!.Visible = false;
             dataGridView1?.Columns["created_at"]!.HeaderText = "Date";
+            dataGridView1?.Columns["created_at"]!.Width = 200;
+            dataGridView1?.Columns["practitioner_id"]!.Visible = false;
+            dataGridView1?.Columns["practitioner"]!.HeaderText = "Practitioner";
+            dataGridView1?.Columns["practitioner"]!.Width = 150;
+            dataGridView1?.Columns["note"]!.HeaderText = "Note";
+            dataGridView1?.Columns["note"]!.Width = Math.Max(300, dataGridView1.Width - 655);
         }
 
 
@@ -846,7 +1204,8 @@ namespace My_Medical_Database
             DataTable dt = new();
             da.Fill(dt);
             groupBox1.Text = "Allergies";
-            da.Fill(dt);
+            groupBox1.Visible = true;
+            dataGridView1.BringToFront();
             dataGridView1?.DataSource = dt;
             dataGridView1?.Columns["ID"]!.Visible = false;
             dataGridView1?.Columns["allergy_name"]!.HeaderText = "Allergy";
@@ -857,7 +1216,7 @@ namespace My_Medical_Database
             dataGridView1?.Columns["start_date"]!.Width = 200;
             dataGridView1?.Columns["end_date"]!.HeaderText = "End Date";
             dataGridView1?.Columns["end_date"]!.Width = 200;
-            //dataGridView1?.Columns["practitioner_id"]!.Visible = false;
+            dataGridView1?.Columns["practioner_id"]!.Visible = false;
             // dataGridView1!.Columns["practitioner_id"]!.Width = 250;
             dataGridView1?.Columns["note"]!.HeaderText = "Note";
             dataGridView1?.Columns["note"]!.Width = 300;
@@ -866,22 +1225,15 @@ namespace My_Medical_Database
 
         private void ShowReadings()
         {
-            Getdatabasename();
-            groupBox1.Text = "Readings";
-            string? sql = "SELECT * FROM reading";
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
-            DataTable dt = new("reading");
-            da.Fill(dt);
-            dataGridView1?.DataSource = dt;
+            var dt = LoadTable("SELECT * FROM reading ORDER BY ID DESC");
+            ShowList("Readings", dt);
 
             dataGridView1?.Columns["ID"]!.Visible = false;
             dataGridView1?.Columns["created_at"]!.HeaderText = "Date";
+            dataGridView1?.Columns["created_at"]!.Width = 200;
+            dataGridView1?.Columns["created_at"]!.DefaultCellStyle.Format = "D";   // long date
             dataGridView1?.Columns["time"]!.HeaderText = "Time";
+            dataGridView1?.Columns["time"]!.DefaultCellStyle.Format = "t";         // short time
             dataGridView1?.Columns["systolic"]!.HeaderText = "Systolic";
             dataGridView1?.Columns["diastolic"]!.HeaderText = "Diastolic";
             dataGridView1?.Columns["pulse"]!.HeaderText = "Pulse";
@@ -896,20 +1248,13 @@ namespace My_Medical_Database
 
         private void ShowFamilyHistory()
         {
-            groupBox1.Text = "Family History";
-            string? sql = "SELECT * FROM Family_History";
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
-            DataTable dt = new("Family_History");
-            da.Fill(dt);
-            dataGridView1?.DataSource = dt;
+            var dt = LoadTable("SELECT * FROM Family_History ORDER BY relationship, Medical_Event");
+            ShowList("Family History", dt);
             dataGridView1?.Columns["ID"]!.Visible = false;
             dataGridView1?.Columns["Medical_Event"]!.HeaderText = "Medical Event";
+            dataGridView1?.Columns["Medical_Event"]!.Width = 250;
             dataGridView1?.Columns["relationship"]!.HeaderText = "Relationship";
+            dataGridView1?.Columns["age_years"]!.HeaderText = "Age at Onset";
             dataGridView1?.Columns["start_date"]!.HeaderText = "Start Date";
             dataGridView1?.Columns["start_date"]!.Width = 200;
             dataGridView1?.Columns["end_date"]!.HeaderText = "End Date";
@@ -922,18 +1267,8 @@ namespace My_Medical_Database
 
         private void ShowInsurance()
         {
-            Getdatabasename();
-            string? sql = "SELECT * FROM Insurance ORDER BY insurance_name ASC";
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
-            DataTable dt = new();
-            da.Fill(dt);
-            groupBox1.Text = "Insurance";
-            dataGridView1?.DataSource = dt;
+            var dt = LoadTable("SELECT * FROM Insurance ORDER BY insurance_name ASC");
+            ShowList("Insurance", dt);
             dataGridView1?.Columns?["ID"]!.Visible = false;
             dataGridView1?.Columns?["insurance_name"]!.HeaderText = "Insurance Name";
             dataGridView1?.Columns?["insurance_name"]!.Width = 150;
@@ -960,21 +1295,15 @@ namespace My_Medical_Database
 
         private void ShowDocuments()
         {
-            string? dbPath = Path.Combine(folderPath!, databasename!);
-            string? cs = $"Data Source={dbPath};Version=3;";
-            string? sql = "SELECT * FROM Document ORDER BY document_title ASC";
-            using SQLiteConnection conn = new(cs);
-            conn.Open();
-            using SQLiteCommand cmd = new(sql, conn);
-            SQLiteDataAdapter da = new(cmd);
-            DataTable dt = new();
-            da.Fill(dt);
-            groupBox1.Text = "Documents && Images";
-            dataGridView1.DataSource = dt;
+            // Don't pull the file bytes into the grid; they're loaded only when a document is opened.
+            var dt = LoadTable("SELECT ID, document_title, doc_date, file_name, " +
+                               "CASE include_in_report WHEN 1 THEN 'Yes' ELSE '' END AS in_report, note " +
+                               "FROM Document ORDER BY document_title ASC");
+            ShowList("Documents && Images", dt);
             dataGridView1?.Columns?["ID"]!.Visible = false;
-            dataGridView1?.Columns?["file_name"]!.Visible = false;
-            dataGridView1?.Columns?["file_data"]!.Visible = false;
-            dataGridView1?.Columns?["include_in_report"]!.Visible = false;
+            dataGridView1?.Columns?["file_name"]!.HeaderText = "File (double-click to open)";
+            dataGridView1?.Columns?["file_name"]!.Width = 250;
+            dataGridView1?.Columns?["in_report"]!.HeaderText = "In Report";
             dataGridView1?.Columns?["document_title"]!.HeaderText = "Document Name";
             dataGridView1?.Columns?["document_title"]!.Width = 170;
             dataGridView1?.Columns?["doc_date"]!.HeaderText = "Date";
@@ -1006,6 +1335,8 @@ namespace My_Medical_Database
             dataGridView1?.Columns?["practitioner_name"]!.Width = 150;
             dataGridView1?.Columns?["practitioner_name"]!.HeaderText = "Practitioner Name";
             dataGridView1?.Columns?["specialty"]!.HeaderText = "Specialty";
+            dataGridView1?.Columns?["address"]!.HeaderText = "Address";
+            dataGridView1?.Columns?["email"]!.HeaderText = "Email";
             dataGridView1?.Columns?["phone"]!.HeaderText = "Phone";
             dataGridView1?.Columns?["fax"]!.HeaderText = "Fax";
             dataGridView1?.Columns?["web_link"]!.HeaderText = "Website";
@@ -1028,6 +1359,7 @@ namespace My_Medical_Database
 
         private void ConditionsBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowConditions();
         }
@@ -1035,18 +1367,22 @@ namespace My_Medical_Database
 
         private void PharmacyBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
+            button3.Visible = false;
             ShowPharmList();
         }
 
         private void ReadingsBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowReadings();
         }
 
         private void NotesBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowNotes();
         }
@@ -1055,12 +1391,14 @@ namespace My_Medical_Database
 
         private void InsurancesBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowInsurance();
         }
 
         private void DocumentsBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
             ShowDocuments();
         }
@@ -1069,7 +1407,9 @@ namespace My_Medical_Database
 
         private void PractitionersBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
             panel2.Visible = false;
+            button3.Visible = false;
             ShowPractitioners(databasename!);
         }
 
@@ -1099,36 +1439,49 @@ namespace My_Medical_Database
 
         private void AddNewProfileBtn_Click(object sender, EventArgs e)
         {
-            AddBtn.Visible = false;
-            SaveBtn.Visible = true;
-            groupBox1.Visible = false;
-            Random rnd = new();
-            int? rndnum = rnd.Next(1, 999999);
-            if (!File.Exists(maindatabasename))
+            if (MdiChildren.Length > 0)
             {
-                Settings.Default.CurrentDatabase = rndnum.ToString();
-                Settings.Default.Save();
-                var dbPath = Path.Combine(folderPath!, rndnum.ToString()!);
-                CreateDatabase(dbPath);
-                // Settings.Default.CurrentDatabase = currentdatabase!;
-                // Settings.Default.Save();
-                // var cdb = Settings.Default.CurrentDatabase;
-                Form3 f3 = new(0, "Inserting", dbPath)
-                {
-                    MdiParent = this
-                };
-                Point pt = new()
-                {
-                    X = this.Location.X + (this.Width - f3.Width) / 2 - this.Left - 250,
-                    Y = this.Location.Y + (this.Height - f3.Height) / 2 + 50
-                };
-                f3.Location = pt;
-                f3.TopMost = true;
-                f3.BringToFront();
-                modding = "Inserting";
-                groupBox1.Visible = false;
-                f3.Show();
+                MessageBox.Show("Please save or cancel the record you're working on first.");
+                return;
             }
+
+            // Every profile gets its own new database file. Switch to it now (so the profile is saved
+            // into it), and remember the old one in case the user cancels.
+            previousProfileDb = Settings.Default.CurrentDatabase;
+            pendingNewProfileDb = NewDatabaseName();
+            Settings.Default.CurrentDatabase = pendingNewProfileDb;
+            databasename = pendingNewProfileDb;
+            CreateDatabase(CurrentDbPath());
+
+            modding = "Inserting";
+            AddBtn.Visible = false;
+            EditBtn.Visible = false;
+            button3.Visible = false;
+            SaveBtn.Visible = true;
+            cancelBtn.Visible = true;
+            groupBox1.Visible = false;
+
+            Form3 f3 = new(0, "Inserting", pendingNewProfileDb) { MdiParent = this };
+            f3.label11.Text = "Add New Profile";
+            f3.Location = new Point(Math.Max(10, (ClientSize.Width - f3.Width) / 2), groupBox1.Top + 5);
+            f3.Show();
+            f3.BringToFront();
+        }
+
+        /// <summary>Undo a cancelled "Add New Profile": go back to the previous profile and remove the empty file.</summary>
+        private void AbandonNewProfile()
+        {
+            if (pendingNewProfileDb == null) return;
+            string abandoned = Path.Combine(folderPath!, pendingNewProfileDb);
+            pendingNewProfileDb = null;
+            if (!string.IsNullOrEmpty(previousProfileDb)) UseProfileDatabase(previousProfileDb);
+            previousProfileDb = null;
+            // CreateDatabase leaves undisposed SQLiteCommands behind, which keep the file locked until
+            // they're finalized; force that before deleting.
+            SQLiteConnection.ClearAllPools();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            try { File.Delete(abandoned); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
 
@@ -1150,6 +1503,14 @@ namespace My_Medical_Database
 
         private void AddBtn_Click(object sender, EventArgs e)
         {
+            if (FormIsOpen()) return;
+            var section = Sections.ForKey(groupBox1.Text);
+            if (section != null)
+            {
+                OpenEditor(section, null);
+                return;
+            }
+
             this.IsMdiContainer = true;
             AddBtn.Visible = false;
             SaveBtn.Visible = true;
@@ -1260,35 +1621,34 @@ namespace My_Medical_Database
 
 
 
+        /// <summary>Builds the Frequency text shown in the medication list, e.g. "2 Tablets Every 4 Hours".</summary>
+        private static string DescribeFrequency(Form4 f4)
+        {
+            string form = f4.doseFormBox.Text;
+            if (Db.ParseDouble(f4.Dose_quant) > 1 && form.Length > 0 && !form.EndsWith('s')) form += "s";
+            return f4.Freq_int_name switch
+            {
+                "Every" => $"{f4.Dose_quant} {form} Every {f4.freqDailyBox.Text} {f4.freqTimeBox.Text}".Trim(),
+                "" => "",
+                _ => $"{f4.Freq_int_name} {f4.Dose_quant} {form}".Trim(),   // Daily, Weekly, As Needed...
+            };
+        }
+
         private void SaveBtn_Click(object sender, EventArgs e)
         {
+            var editor = MdiChildren.OfType<RecordEditorForm>().FirstOrDefault();
+            if (editor != null)
+            {
+                if (editor.SaveRecord()) CloseEditor(editor, saved: true);
+                return;   // if the save failed, leave the form open so the user can fix it
+            }
 
             foreach (Form child in this.MdiChildren)
             {
                 if (child is Form3 f3)
                 {
-                    SaveBtn.Visible = false;
-                    AddBtn.Visible = true;
-                    cancelBtn.Visible = false;
-                    if (modding == "Inserting")
-                    {
-                        lastname = f3.lastNameBox.Text;
-                        firstname = f3.firstNameBox.Text;
-                        isnewprofile = true;
-                        var curuser = lastname + ", " + firstname;
-                        Settings.Default.CurrentUser = curuser;
-                        Settings.Default.Save();
-                        SaveProfile(0, databasename!, firstname, lastname);
-                        f3.Close();
-                        AddDataToMainDatabase(Settings.Default.CurrentDatabase!, firstname!, lastname!);
-                    }
-                    if (modding == "Editing")
-                    {
-                        isnewprofile = false;
-                        SaveProfile((int)profileid!, databasename!, firstname!, lastname!);
-                        modding = "";
-                        f3.Close();
-                    }
+                    SaveProfileFromForm(f3);
+                    return;
                 }
                 else
                 {
@@ -1318,13 +1678,13 @@ namespace My_Medical_Database
                         dosereason = value5;
                         //--------------------------------------------
                         string? value6 = f4.Dose_quant;
-                        dosequantity = Convert.ToDouble(value6);
+                        dosequantity = Db.ParseDouble(value6);
                         //--------------------------------------------
                         string? value7 = f4.Strength;
                         strength = value7;
                         //--------------------------------------------
-                        int? value8 = Convert.ToInt32(f4.Dose_quant);
-                        numofintvs = value8;
+                        // number_of_intervals is the "every N" count (Form4 loads it back into freqDailyBox)
+                        numofintvs = Db.ParseInt(f4.Dose_freq_name);
                         //--------------------------------------------
                         string? value9 = f4.Pract_id;
                         practid = value9;
@@ -1341,15 +1701,18 @@ namespace My_Medical_Database
                         string? value13 = f4.Last_update;
                         lastupd = value13;
                         //--------------------------------------------
-                        string? value14 = f4.quantonhand;
-                        if (value14 == "") value14 = "0";
-                        quantonhand = Convert.ToInt32(value14);
+                        quantonhand = Db.ParseInt(f4.quantonhand);
                         //--------------------------------------------
                         string? value15 = f4.refillBox.Text;
                         refilldate = value15;
                         //--------------------------------------------
 
-                        if (Convert.ToInt32(f4.Dose_freq_name) > 1)
+                        if (string.IsNullOrWhiteSpace(medname))
+                        {
+                            MessageBox.Show("Please enter the medication name.");
+                            return;
+                        }
+                        if (Db.ParseInt(f4.Dose_freq_name) > 1 && !string.IsNullOrEmpty(doseformname) && !doseformname.EndsWith('s'))
                         {
                             doseformname += "s";
                         }
@@ -1396,12 +1759,8 @@ namespace My_Medical_Database
                             conn.Open();
                             using SQLiteCommand cmd = new(sql, conn);
 
-                            string? freq1 = f4.Freq_int_name;
-                            if (freq1 == "Daily")
-                                dose = f4.frequencyBox.Text + f4.doseFormBox.Text + f4.freqDailyBox.Text;
-                            if (freq1 == "Every")
-                                dose = f4.Dose_quant + " " + f4.doseFormBox.Text + " Every " + f4.freqDailyBox.Text + " " + f4.freqTimeBox.Text;
-                            freqintname = dose!;
+                            dose = DescribeFrequency(f4);
+                            freqintname = dose;
                             string? dosage = strength + " " + doseunitname;
                             cmd.Parameters.Clear();
                             cmd.Parameters.AddWithValue("@medname", medname);
@@ -1415,7 +1774,7 @@ namespace My_Medical_Database
                             cmd.Parameters.AddWithValue("@pharmid", pharmid);
                             cmd.Parameters.AddWithValue("@numintvs", numofintvs);
                             cmd.Parameters.AddWithValue("@strng", strength);
-                            cmd.Parameters.AddWithValue("@practid", practitionername);
+                            cmd.Parameters.AddWithValue("@practid", practid);
                             cmd.Parameters.AddWithValue("@lupdate", lastupd);
                             cmd.Parameters.AddWithValue("@quantonhand", quantonhand);
                             cmd.Parameters.AddWithValue("@refilldate", refilldate);
@@ -1437,23 +1796,19 @@ namespace My_Medical_Database
                             //GetJustNames();
                             Getdatabasename();
 
-                            string? freq1 = f4.Freq_int_name;
-                            if (freq1 == "Daily")
-                                dose = f4.frequencyBox.Text + f4.doseFormBox.Text + f4.freqDailyBox.Text;
-                            if (freq1 == "Every")
-                                dose = f4.Dose_quant + " " + f4.doseFormBox.Text + "  Every " + f4.freqDailyBox.Text + " " + f4.freqTimeBox.Text;
+                            dose = DescribeFrequency(f4);
                             freqintname = dose;
-                            string? dosage = strength + " " + doseunitname;
+                            string? dosage = strength + " " + doseunitname;   // same "10 mg" format as when adding
 
-                            var sql = @"UPDATE Medication SET medication_name = @medname, dosage_unit_name = @doseuname, dosage_form_name = @dosefname, 
-                                dose_quantity = @dosequant, reason_note = @note, frequency_interval_name = @freqintname, start_date = @startd, end_date = @endd, pharmacy_id = @pharm_id, number_of_intervals = @numintvs, strength = @strng, practitioner_id = @pract_id, last_update = @lupdate, quantity_on_hand = @quantonhand, refill_date = @refilldate WHERE MedicationID = @id";
+                            var sql = @"UPDATE Medication SET medication_name = @medname, dosage_unit_name = @doseuname, dosage_form_name = @dosefname,
+                                dose_quantity = @dosequant, reason_note = @note, frequency_interval_name = @freqintname, start_date = @startd, end_date = @endd, pharmacy_name = @pharm_id, number_of_intervals = @numintvs, strength = @strng, practitioner_name = @pract_id, last_update = @lupdate, quantity_on_hand = @quantonhand, refill_date = @refilldate WHERE MedicationID = @id";
                             string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
                             string? cs = $"Data Source={dbPath};Version=3;";
                             using SQLiteConnection conn = new(cs);
                             conn.Open();
                             using SQLiteCommand cmd = new(sql, conn);
                             cmd.Parameters.AddWithValue("@medname", medname);
-                            cmd.Parameters.AddWithValue("@doseuname", doseunitname);
+                            cmd.Parameters.AddWithValue("@doseuname", dosage);
                             cmd.Parameters.AddWithValue("@dosefname", doseformname);
                             cmd.Parameters.AddWithValue("@note", dosereason);
                             cmd.Parameters.AddWithValue("@dosequant", dosequantity);
@@ -1468,7 +1823,7 @@ namespace My_Medical_Database
                             cmd.Parameters.AddWithValue("@lupdate", lastupd);
                             cmd.Parameters.AddWithValue("@quantonhand", quantonhand);
                             cmd.Parameters.AddWithValue("@refilldate", refilldate);
-                            cmd.Parameters.AddWithValue("@id", databaseid);
+                            cmd.Parameters.AddWithValue("@id", Convert.ToInt32(formid));   // the medication being edited
                             cmd.ExecuteNonQuery();
                             f4.Close();
                             AddBtn.Visible = true;
@@ -1498,8 +1853,7 @@ namespace My_Medical_Database
                                     allergystartdate = DateTime.Parse(value4).ToLongDateString();
                                     string? value5 = f5.end_date;
                                     allergyenddate = DateTime.Parse(value5).ToLongDateString();
-                                    int? value6 = 1;//(int)dataGridView1!.SelectedRows[0]!.Cells[0]!.Value!;
-                                    practitionerid = value6;
+                                    practitionerid = f5.PractitionerId;
                                     string? value7 = f5.note_name;
                                     allergynote = value7;
 
@@ -1516,7 +1870,7 @@ namespace My_Medical_Database
                                     cmd.Parameters.AddWithValue("@severity", allergyseverity);
                                     cmd.Parameters.AddWithValue("@startd", allergystartdate);
                                     cmd.Parameters.AddWithValue("@endd", allergyenddate);
-                                    cmd.Parameters.AddWithValue("@practid", practitionerid);
+                                    cmd.Parameters.AddWithValue("@practid", (object?)practitionerid ?? DBNull.Value);
                                     cmd.Parameters.AddWithValue("@note", allergynote);
                                     cmd.ExecuteNonQuery();
                                     conn.Close();
@@ -1545,7 +1899,7 @@ namespace My_Medical_Database
                                     allergyenddate = DateTime.Parse(value5).ToLongDateString();
                                     string? value6 = f5.note_name;
                                     allergynote = value6;
-                                    var sql = "UPDATE Allergy SET allergy_name = @allergy_name, type = @type, severity = @severity, start_date = @startd, end_date = @endd, note = @note WHERE ID = @id";
+                                    var sql = "UPDATE Allergy SET allergy_name = @allergy_name, type = @type, severity = @severity, start_date = @startd, end_date = @endd, practioner_id = @practid, note = @note WHERE ID = @id";
                                     string? dbPath = Path.Combine(folderPath!, databasename!);
                                     string? cs = $"Data Source={dbPath};Version=3;";
                                     using SQLiteConnection conn = new(cs);
@@ -1557,7 +1911,8 @@ namespace My_Medical_Database
                                     cmd.Parameters.AddWithValue("@startd", allergystartdate);
                                     cmd.Parameters.AddWithValue("@endd", allergyenddate);
                                     cmd.Parameters.AddWithValue("@note", allergynote);
-                                    cmd.Parameters.AddWithValue("@id", databaseid);
+                                    cmd.Parameters.AddWithValue("@practid", (object?)f5.PractitionerId ?? DBNull.Value);
+                                    cmd.Parameters.AddWithValue("@id", editingRecordId);   // the allergy being edited
                                     cmd.ExecuteNonQuery();
                                     f5.Close();
                                     AddBtn.Visible = true;
@@ -1644,7 +1999,7 @@ namespace My_Medical_Database
                                         practitionerLocation = value8;
                                         string? value9 = f6.noteBox.Text;
                                         practitionernote = value9;
-                                        var sql = "UPDATE Practitioner SET practitioner_name = @practitioner_name, specialty = @specialty, phone = @phone, fax = @fax, web_link = @weblink, location = @location, note = @note WHERE PractitionerID = @id";
+                                        var sql = "UPDATE Practitioner SET practitioner_name = @practitioner_name, specialty = @specialty, address = @address, phone = @phone, fax = @fax, email = @email, web_link = @weblink, location = @location, note = @note WHERE PractitionerID = @id";
                                         string? dbPath = Path.Combine(folderPath!, databasename!);
                                         string? cs = $"Data Source={dbPath};Version=3;";
                                         using SQLiteConnection conn = new(cs);
@@ -1659,7 +2014,7 @@ namespace My_Medical_Database
                                         cmd.Parameters.AddWithValue("@weblink", practitionerWebsite);
                                         cmd.Parameters.AddWithValue("@location", practitionerLocation);
                                         cmd.Parameters.AddWithValue("@note", practitionernote);
-                                        cmd.Parameters.AddWithValue("@id", databaseid);
+                                        cmd.Parameters.AddWithValue("@id", editingRecordId);   // the practitioner being edited
                                         cmd.ExecuteNonQuery();
                                         conn.Close();
                                         f6.Close();
@@ -1708,28 +2063,23 @@ namespace My_Medical_Database
                                     AddBtn.Visible = true;
                                     SaveBtn.Visible = false;
                                     modding = "";
+                                    cancelBtn.Visible = false;
                                     MessageBox.Show("Changes Saved");
                                     f7.Close();
                                     groupBox1.Visible = true;
-                                    PractitionersBtn.PerformClick();
+                                    PharmacyBtn.PerformClick();
                                 }
                                 else
                                 {
                                     if (modding == "Editing")
                                     {
-                                        string? value1 = f7.pharmacyNameBox.Text;
-                                        pharmacyname = value1;
-                                        string? value2 = f7.phoneBox.Text;
-                                        pharmacyphone = value2;
-                                        string? value3 = f7.faxBox.Text;
-                                        practitionerFax = value3;
-                                        string? value4 = f7.webBox.Text;
-                                        pharmacyweb = value4;
-                                        string? value5 = f7.locationBox.Text;
-                                        practitionerLocation = value5;
-                                        string? value6 = f7.noteBox.Text;
-                                        practitionernote = value6;
-                                        var sql = "UPDATE Practitioner SET pharmacy_name = @name, location = @location, phone = @phone, fax = @fax, web_link = @weblink, note = @note WHERE ID = @id";
+                                        pharmacyname = f7.pharmacyNameBox.Text;
+                                        pharmacyphone = f7.phoneBox.Text;
+                                        pharmacyfax = f7.faxBox.Text;
+                                        pharmacyweb = f7.webBox.Text;
+                                        pharmacylocation = f7.locationBox.Text;
+                                        pharmacynote = f7.noteBox.Text;
+                                        var sql = "UPDATE Pharmacy SET pharmacy_name = @name, location = @location, phone = @phone, fax = @fax, web_link = @weblink, note = @note WHERE ID = @id";
                                         string? dbPath = Path.Combine(folderPath!, databasename!);
                                         string? cs = $"Data Source={dbPath};Version=3;";
                                         using SQLiteConnection conn = new(cs);
@@ -1741,7 +2091,7 @@ namespace My_Medical_Database
                                         cmd.Parameters.AddWithValue("@fax", pharmacyfax);
                                         cmd.Parameters.AddWithValue("@weblink", pharmacyweb);
                                         cmd.Parameters.AddWithValue("@note", pharmacynote);
-                                        cmd.Parameters.AddWithValue("@id", databaseid);
+                                        cmd.Parameters.AddWithValue("@id", editingRecordId);   // the pharmacy being edited
                                         cmd.ExecuteNonQuery();
                                         f7.Close();
                                         AddBtn.Visible = true;
@@ -1749,7 +2099,7 @@ namespace My_Medical_Database
                                         cancelBtn.Visible = false;
                                         modding = "";
                                         MessageBox.Show("Changes Saved");
-                                        PractitionersBtn.PerformClick();
+                                        PharmacyBtn.PerformClick();
                                     }
                                 }
                             }
@@ -1765,194 +2115,34 @@ namespace My_Medical_Database
 
 
 
-        private void SaveProfile(int databaseId, string databasename, string firstname, string lastname)
-        {
-            foreach (Form child in this.MdiChildren)
-            {
-                if (child is Form3 f3)
-                {
-
-                    if (modding == "Inserting")
-                    {
-                        byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-                        byte[] iv = new byte[16];
-
-                        string? value3 = f3.birthDatePicker.Value.ToLongDateString();
-                        dob = value3;
-                        string? value4 = f3.genderComboBox.Text;
-                        gender = value4;
-                        int? value5 = Convert.ToInt32(f3.heightBox.Text);
-                        height = value5;
-                        int? value6 = databaseId;
-                        databaseid = value6;
-                        string? value7 = f3.bloodTypeComboBox.Text;
-                        bloodtype = value7;
-                        if (Convert.ToInt32(dosequantity) > 1)
-                        {
-                            freqintname += "s";
-                        }
-
-                        var dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-
-
-                        var cs = $"Data Source={dbPath};Version=3;";
-                        using var conn = new SQLiteConnection(cs);
-                        conn.Open();
-                        string sql = @"INSERT INTO Profile (first_name, last_name, birth_date, gender, height_centimeters, database_id, blood_type) VALUES (
-                                     @fname, @lname, @dob, @gender, @height, @databaseid, @bloodtype); SELECT last_insert_rowid();";
-                        using var command = new SQLiteCommand(sql, conn);
-                        command.Parameters.AddWithValue("@fname", EncryptString(firstname!, key, iv));
-                        command.Parameters.AddWithValue("@lname", EncryptString(lastname!, key, iv));
-                        command.Parameters.AddWithValue("@dob", dob);
-                        command.Parameters.AddWithValue("@gender", gender);
-                        command.Parameters.AddWithValue("@height", height);
-                        command.Parameters.AddWithValue("@databaseid", databaseid);
-                        command.Parameters.AddWithValue("@bloodtype", bloodtype);
-                        profileID = command.ExecuteScalar();
-                        Settings.Default.CurrentProfileID = Convert.ToInt32(profileID);
-                        Settings.Default.Save();
-                        modding = "";
-                        GetProfileNames();
-                        return;
-                    }
-                    else
-                    {
-                        if (modding == "Editing")
-                            // GetJustNames();
-                            databaseid = (int)dataGridView1!.SelectedRows[0]!.Cells[0]!.Value!;
-                        // if (temp != "")
-                        {
-                            groupBox1.Visible = false;
-                            fname = firstname!;
-                            lname = lastname!;
-                            string? value31 = f3.birthDatePicker.Value.ToLongDateString();
-                            dob = value31;
-                            string? value41 = f3.genderComboBox.Text;
-                            gender = value41;
-                            int? value51 = Convert.ToInt32(f3.heightBox.Text);
-                            height = value51;
-                            int? value61 = databaseId;
-                            databaseid = value61;
-                            string? value71 = f3.bloodTypeComboBox.Text;
-                            bloodtype = value71;
-
-                            var dbPath = Path.Combine(folderPath!, profileid!.ToString()!);
-                            var cs = $"Data Source={dbPath};Version=3;";
-                            using var conn1 = new SQLiteConnection(cs);
-                            conn1.Open();
-                            string? sql = "UPDATE Profile SET first_name = @fname, last_name = @lname, birth_date = @dbdate, gender = @gender, height_centimeters = @cent, database_id = @dbid, blood_type = @bloodtype WHERE ID = @id";
-                            using var command1 = new SQLiteCommand(sql, conn1);
-                            command1.Parameters.Clear();
-                            command1.Parameters.AddWithValue("@fname", firstname);
-                            command1.Parameters.AddWithValue("@lname", lastname);
-                            command1.Parameters.AddWithValue("@dbdate", dob);
-                            command1.Parameters.AddWithValue("@gender", gender);
-                            command1.Parameters.AddWithValue("@cent", height);
-                            command1.Parameters.AddWithValue("@dbid", databaseid);
-                            command1.Parameters.AddWithValue("@bloodtype", bloodtype);
-                            command1.Parameters.AddWithValue("@id", (int)profileID!);
-                            command1.ExecuteNonQuery();
-                            modding = "";
-                        }
-                    }
-                    modding = "";
-                    f3.Close();
-                    AddBtn.Visible = true;
-                    SaveBtn.Visible = false;
-                    modding = "";
-                    isnewprofile = false;
-                    MessageBox.Show("Changes Saved");
-
-                    MedicationsBtn.PerformClick();
-                    return;
-                }
-            }
-        }
-
-
-
-
-
-
-
-
-
         private void EditProfileBtn_Click(object sender, EventArgs e)
         {
-            modding = "Editing";
-            //GetJustNames();
-            databasename = Getdatabasename();
-            AddBtn.Visible = false;
-            SaveBtn.Visible = true;
-            cancelBtn.Visible = true;
-            var profileId = GetCurrentProfileId();
-            Form3 f3 = new(profileId, modding, Settings.Default.CurrentDatabase)
+            if (MdiChildren.Length > 0)
             {
-                MdiParent = this
-            };
-
-            groupBox1.Visible = false;
-
-            Point pt = new()
-            {
-                X = this.Location.X + (this.Width - f3.Width) / 2 - this.Left - 250,
-                Y = this.Location.Y + (this.Height - f3.Height) / 2 - 250
-            };
-
-            f3.Location = pt;
-            f3.label11.Text = "Edit Profile";
-            f3.label11.ForeColor = Color.Blue;
-            f3.Show();
-            f3.BringToFront();
-            f3.TopMost = true;
-        }
-
-        private static int? GetCurrentProfileId()
-        {
-            var sql = "SELECT * FROM profile";
-            string? dbPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
-            var cs = $"Data Source={dbPath};Version=3;";
-            using var conn = new SQLiteConnection(cs);
-            conn.Open();
-            using var da = new SQLiteDataAdapter(sql, conn);
-            DataTable dt = new("profile");
-            da.Fill(dt);
-
-
-            return 1;
-        }
-
-        private void ProfileBox_TextChanged(object sender, EventArgs e)
-        {
-            var temp = profileBox.Text;
-            string[] words = temp.Split([", "], StringSplitOptions.None);
-            firstname = words[1];
-            lastname = words[0];
-            databasename = firstname + "_" + lastname + ".db";
-            if (currentform == "Medications")
-            {
-                MedicationsBtn.PerformClick();
+                MessageBox.Show("Please save or cancel the record you're working on first.");
                 return;
             }
-            else
+            var profileId = GetProfileRowId();
+            if (profileId == null)
             {
-                if (currentform == "Allergies")
-                {
-                    AllergiesBtn.PerformClick();
-                    return;
-                }
-
-                else
-                {
-                    if (currentform == null)
-                    {
-                        MedicationsBtn.PerformClick();
-                        return;
-                    }
-                }
-
-                modding = "";
+                MessageBox.Show("This profile has no details saved yet.");
+                return;
             }
+
+            modding = "Editing";
+            AddBtn.Visible = false;
+            EditBtn.Visible = false;
+            button3.Visible = false;
+            SaveBtn.Visible = true;
+            cancelBtn.Visible = true;
+            groupBox1.Visible = false;
+
+            Form3 f3 = new(profileId, modding, Settings.Default.CurrentDatabase) { MdiParent = this };
+            f3.label11.Text = "Edit Profile";
+            f3.label11.ForeColor = Color.Blue;
+            f3.Location = new Point(Math.Max(10, (ClientSize.Width - f3.Width) / 2), groupBox1.Top + 5);
+            f3.Show();
+            f3.BringToFront();
         }
 
 
@@ -1964,11 +2154,19 @@ namespace My_Medical_Database
 
         private void CancelBtn_Click(object sender, EventArgs e)
         {
+            var editor = MdiChildren.OfType<RecordEditorForm>().FirstOrDefault();
+            if (editor != null)
+            {
+                CloseEditor(editor, saved: false);
+                return;
+            }
+
             foreach (Form child in this.MdiChildren)
             {
                 if (child is Form3 f3)
                 {
                     f3.Close();
+                    AbandonNewProfile();
                     AddBtn.Visible = true;
                     SaveBtn.Visible = false;
                     cancelBtn.Visible = false;
@@ -2015,7 +2213,7 @@ namespace My_Medical_Database
                     f7.Close();
                     AddBtn.Visible = true;
                     SaveBtn.Visible = false;
-
+                    cancelBtn.Visible = false;
                     EditBtn.Visible = true;
                     modding = "";
                     groupBox1.Visible = true;
@@ -2028,8 +2226,44 @@ namespace My_Medical_Database
 
         private void EditBtn_Click(object sender, EventArgs e)
         {
+            var section = Sections.ForKey(groupBox1.Text);
+            if (section != null)
+            {
+                var id = SelectedRecordId(section);
+                if (id == null) MessageBox.Show("Select a row to edit first.");
+                else OpenEditor(section, id);
+                return;
+            }
+
+            if (MdiChildren.Length > 0) return;   // already editing something
+
+            // Every list below edits the row that's selected in the grid.
+            object? selectedId = dataGridView1.SelectedRows.Count > 0 ? dataGridView1.SelectedRows[0].Cells[0].Value : null;
+            if (selectedId is null or DBNull)
+            {
+                MessageBox.Show("Select a row to edit first.");
+                return;
+            }
+            editingRecordId = Convert.ToInt32(selectedId);
+
+            if (groupBox1.Text == "Practitioner List")
+            {
+                modding = "Editing";
+                Form6 f6 = new(editingRecordId.Value, modding, databasename!) { MdiParent = this };
+                f6.label11.Text = "Edit Practitioner Record";
+                f6.Location = new Point(Math.Max(10, (ClientSize.Width - f6.Width) / 2), groupBox1.Top + 5);
+                AddBtn.Visible = false;
+                EditBtn.Visible = false;
+                SaveBtn.Visible = true;
+                cancelBtn.Visible = true;
+                groupBox1.Visible = false;
+                f6.Show();
+                return;
+            }
+
             if (groupBox1.Text == "Medication List")
             {
+                formid = editingRecordId;
                 modding = "Editing";
                 Getdatabasename();
                 Form4 f4 = new(Convert.ToInt32(formid)!, databasename!, modding)
@@ -2059,40 +2293,30 @@ namespace My_Medical_Database
             {
                 if (groupBox1.Text == "Pharmacy List")
                 {
-                    //GetJustNames();
+                    modding = "Editing";
                     AddBtn.Visible = false;
                     SaveBtn.Visible = true;
+                    cancelBtn.Visible = true;
                     EditBtn.Visible = false;
                     groupBox1.Visible = false;
-                    int? databaseid = (int)dataGridView1!.SelectedRows[0]!.Cells[0]!.Value!;
-                    Form7 f7 = new(databaseid, databasename)
+                    Form7 f7 = new(editingRecordId, databasename)
                     {
                         MdiParent = this
                     };
-                    var sql = "SELECT pharmacy_name, location, phone, fax, web_link, note FROM pharmacy WHERE id = @id";
-                    string? dbPath = Path.Combine(folderPath!, databasename!);
-                    string? cs = $"Data Source={dbPath};Version=3;";
-                    using var connection = new SQLiteConnection(cs);
-
-                    connection.Open();
-                    using var cmd1 = new SQLiteCommand(sql, connection);
-                    var da = new SQLiteDataAdapter(cmd1);
-                    cmd1.Parameters.AddWithValue("@id", databaseid);
-                    var reader = cmd1.ExecuteReader();
+                    f7.label11.Text = "Edit Pharmacy Record";
+                    using (var connection = Db.OpenCurrent())
                     {
-                        if (reader.HasRows && reader != null)
+                        using var cmd1 = new SQLiteCommand("SELECT pharmacy_name, location, phone, fax, web_link, note FROM Pharmacy WHERE ID = @id", connection);
+                        cmd1.Parameters.AddWithValue("@id", editingRecordId);
+                        using var reader = cmd1.ExecuteReader();
+                        if (reader.Read())
                         {
-                            if (reader.Read())
-                            {
-                                f7.pharmacyNameBox.Text = reader.GetString(0);
-                                f7.locationBox.Text = reader.GetString(1);
-                                f7.phoneBox.Text = reader.GetString(2);
-                                f7.faxBox.Text = reader.GetString(3);
-                                f7.webBox.Text = reader.GetString(4);
-                                f7.noteBox.Text = reader.GetString(5);
-
-                            }
-                            reader.Close();
+                            f7.pharmacyNameBox.Text = reader.Str(0);
+                            f7.locationBox.Text = reader.Str(1);
+                            f7.phoneBox.Text = reader.Str(2);
+                            f7.faxBox.Text = reader.Str(3);
+                            f7.webBox.Text = reader.Str(4);
+                            f7.noteBox.Text = reader.Str(5);
                         }
                     }
 
@@ -2114,8 +2338,10 @@ namespace My_Medical_Database
                         modding = "Editing";
                         EditBtn.Visible = false;
                         //GetJustNames();
-                        var databaseid = (int)dataGridView1!.SelectedRows[0]!.Cells[0]!.Value!;
-                        Form5 f5 = new(databaseid, databasename!, modding!);
+                        AddBtn.Visible = false;
+                        SaveBtn.Visible = true;
+                        cancelBtn.Visible = true;
+                        Form5 f5 = new(editingRecordId.Value, databasename!, modding!);
                         f5.label11.Text = "Edit Allergy Record";
                         modding = "Editing";
                         Point pt = new()
@@ -2172,6 +2398,20 @@ namespace My_Medical_Database
 
         private void dataGridView1_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
+            if (e.RowIndex < 0) return;   // header click
+
+            var section = Sections.ForKey(groupBox1.Text);
+            if (section == Sections.Documents)
+            {
+                OpenSelectedDocument();
+                return;
+            }
+            if (section != null)
+            {
+                OpenEditor(section, SelectedRecordId(section));
+                return;
+            }
+
             if (groupBox1.Text == "Medication List")
             {
                 formid = dataGridView1.SelectedRows[0].Cells["MedicationID"].Value;

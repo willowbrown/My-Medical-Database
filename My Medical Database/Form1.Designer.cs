@@ -60,6 +60,7 @@
             editProfileBtn = new ToolStripMenuItem();
             deleteProfileToolStripMenuItem = new ToolStripMenuItem();
             MedicalHistoryBtn = new Button();
+            ContactsBtn = new Button();
             pictureBox1 = new PictureBox();
             label1 = new Label();
             PharmacyBtn = new Button();
@@ -125,16 +126,9 @@
             // 
             // panel1
             // 
-            panel1.Controls.Add(label13);
-            panel1.Controls.Add(label12);
-            panel1.Controls.Add(label11);
-            panel1.Controls.Add(label10);
-            panel1.Controls.Add(label9);
-            panel1.Controls.Add(label8);
-            panel1.Controls.Add(label7);
-            panel1.Controls.Add(label6);
-            panel1.Controls.Add(label5);
-            panel1.Controls.Add(label4);
+            // label4..label13 were fixed medication headings ("Name of Medicine", "Dosage", ...) drawn above
+            // the grid. They never changed, so every list looked like the medication list. The grid now
+            // shows its own column headers, which each Show... method sets for its list.
             panel1.Controls.Add(dataGridView1);
             panel1.Dock = DockStyle.Fill;
             panel1.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
@@ -260,8 +254,8 @@
             dataGridView1.AllowUserToResizeColumns = false;
             dataGridView1.AllowUserToResizeRows = false;
             dataGridView1.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dataGridView1.ColumnHeadersVisible = false;
-            dataGridView1.Dock = DockStyle.Bottom;
+            dataGridView1.ColumnHeadersVisible = true;
+            dataGridView1.Dock = DockStyle.Fill;
             dataGridView1.Location = new Point(0, 43);
             dataGridView1.MultiSelect = false;
             dataGridView1.Name = "dataGridView1";
@@ -459,7 +453,22 @@
             MedicalHistoryBtn.TextImageRelation = TextImageRelation.ImageAboveText;
             MedicalHistoryBtn.UseVisualStyleBackColor = true;
             MedicalHistoryBtn.Click += MedicalHistoryBtn_Click;
-            // 
+            //
+            // ContactsBtn
+            //
+            ContactsBtn.Font = new Font("Segoe UI", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            ContactsBtn.Image = Resources.Contacts;
+            ContactsBtn.ImageAlign = ContentAlignment.BottomCenter;
+            ContactsBtn.Location = new Point(960, 1);
+            ContactsBtn.Name = "ContactsBtn";
+            ContactsBtn.Size = new Size(88, 126);
+            ContactsBtn.TabIndex = 27;
+            ContactsBtn.Text = "Contacts";
+            ContactsBtn.TextAlign = ContentAlignment.BottomCenter;
+            ContactsBtn.TextImageRelation = TextImageRelation.ImageAboveText;
+            ContactsBtn.UseVisualStyleBackColor = true;
+            ContactsBtn.Click += ContactsBtn_Click;
+            //
             // pictureBox1
             // 
             pictureBox1.Image = Resources.MedicalSnake;
@@ -504,7 +513,7 @@
             databaseToolBox.Controls.Add(button3);
             databaseToolBox.Controls.Add(EditBtn);
             databaseToolBox.Controls.Add(AddBtn);
-            databaseToolBox.Location = new Point(974, 31);
+            databaseToolBox.Location = new Point(1062, 31);
             databaseToolBox.Name = "databaseToolBox";
             databaseToolBox.Size = new Size(280, 72);
             databaseToolBox.TabIndex = 22;
@@ -543,7 +552,8 @@
             button3.TabIndex = 2;
             button3.UseVisualStyleBackColor = true;
             button3.Visible = false;
-            // 
+            button3.Click += DeleteBtn_Click;
+            //
             // EditBtn
             // 
             EditBtn.BackgroundImage = Resources.editBtn;
@@ -620,12 +630,13 @@
             // profileBox
             // 
             profileBox.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            profileBox.DropDownStyle = ComboBoxStyle.DropDownList;
             profileBox.FormattingEnabled = true;
             profileBox.Location = new Point(451, 129);
             profileBox.Name = "profileBox";
             profileBox.Size = new Size(358, 29);
             profileBox.TabIndex = 26;
-            profileBox.TextChanged += ProfileBox_TextChanged;
+            profileBox.SelectedIndexChanged += ProfileBox_SelectedIndexChanged;
             // 
             // Form1
             // 
@@ -639,6 +650,7 @@
             Controls.Add(PharmacyBtn);
             Controls.Add(label1);
             Controls.Add(pictureBox1);
+            Controls.Add(ContactsBtn);
             Controls.Add(MedicalHistoryBtn);
             Controls.Add(ProfileBtn);
             Controls.Add(PractitionersBtn);
@@ -676,6 +688,7 @@
         #endregion
 
         private Button MedicationsBtn;
+        private Button ContactsBtn;
         private StatusStrip statusStrip1;
         private Button button1;
         private Button EditSelectedBtn;
