@@ -82,7 +82,7 @@ namespace My_Medical_Database
         private static object? formid;
         private static object? profileID;
         private static string? pw;
-        private static string? maindatabasename = @"C:\Users\Public\Documents\mmd\MyMedicalDatabase.db";
+        private static string? maindatabasename = Path.Combine(Db.Folder, "MyMedicalDatabase.db");
         private static string? medsql = "SELECT m.ID, m.practitioner_id AS Medication_Name, p.Name AS Practitioner_Name FROM medication m JOIN practitioner p ON m.ID = p.ID;";
         private static string? strenghtval;
         private static readonly string? folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments) + @"\mmd\";

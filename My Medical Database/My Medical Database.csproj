@@ -7,7 +7,12 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>AnyCPU;x64</Platforms>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="MedicalSnake.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="System.Data.SQLite" Version="2.0.2" />
@@ -23,11 +28,19 @@
     <SqlCipherRid Condition="'$(PlatformTarget)' == 'x86'">win-x86</SqlCipherRid>
     <SqlCipherRid Condition="'$(PlatformTarget)' == 'ARM64'">win-arm64</SqlCipherRid>
     <SqlCipherRid Condition="'$(SqlCipherRid)' == ''">win-x64</SqlCipherRid>
+    <ApplicationIcon>MedicalSnake.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="$(PkgSQLitePCLRawEx_lib_e_sqlcipher)\runtimes\$(SqlCipherRid)\native\e_sqlcipher.dll"
-          Link="e_sqlite3.dll" CopyToOutputDirectory="Always" Visible="false" />
+    <None Include="$(PkgSQLitePCLRawEx_lib_e_sqlcipher)\runtimes\$(SqlCipherRid)\native\e_sqlcipher.dll" Link="e_sqlite3.dll" CopyToOutputDirectory="Always" Visible="false" />
   </ItemGroup>
+  <!--
+    Publish drops the item above (its source file is also the package's own e_sqlcipher.dll, and publish keeps
+    one copy per source file), so copy it into the publish folder under the name System.Data.SQLite loads.
+  -->
+  <Target Name="PublishSqlCipherAsESqlite3" AfterTargets="Publish">
+    <Copy SourceFiles="$(PkgSQLitePCLRawEx_lib_e_sqlcipher)\runtimes\$(SqlCipherRid)\native\e_sqlcipher.dll"
+          DestinationFiles="$(PublishDir)e_sqlite3.dll" />
+  </Target>
 
   <ItemGroup>
     <Compile Update="Properties\Resources.Designer.cs">
