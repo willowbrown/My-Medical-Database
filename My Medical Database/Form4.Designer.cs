@@ -55,7 +55,6 @@
             button1 = new Button();
             documentsBox = new ComboBox();
             addBtn = new Button();
-            textBox4 = new TextBox();
             frequencyBox = new ComboBox();
             DosageBox = new TextBox();
             freqTimeBox = new ComboBox();
@@ -342,14 +341,6 @@
             addBtn.UseVisualStyleBackColor = true;
             addBtn.Click += AddDocBtn_Click;
             // 
-            // textBox4
-            // 
-            textBox4.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
-            textBox4.Location = new Point(154, 394);
-            textBox4.Name = "textBox4";
-            textBox4.Size = new Size(388, 22);
-            textBox4.TabIndex = 18;
-            // 
             // frequencyBox
             // 
             frequencyBox.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
@@ -469,7 +460,6 @@
             Controls.Add(freqTimeBox);
             Controls.Add(DosageBox);
             Controls.Add(frequencyBox);
-            Controls.Add(textBox4);
             Controls.Add(addBtn);
             Controls.Add(documentsBox);
             Controls.Add(button1);
@@ -547,7 +537,6 @@
         public Button button1;
         public ComboBox documentsBox;
         public Button addBtn;
-        public TextBox textBox4;
         public ComboBox frequencyBox;
         public TextBox DosageBox;
         public ComboBox freqTimeBox;
