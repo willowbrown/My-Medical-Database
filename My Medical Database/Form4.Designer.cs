@@ -303,6 +303,7 @@
             button1.Size = new Size(30, 23);
             button1.TabIndex = 66;
             button1.UseVisualStyleBackColor = true;
+            button1.Click += NoteBtn_Click;
             // 
             // documentsBox
             // 

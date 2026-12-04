@@ -48,8 +48,23 @@ namespace My_Medical_Database
 
 
 
+        private readonly ToolTip noteToolTip = new();
+
+        // The button beside Reason / Note opens a bigger window for notes too long for the box.
+        private void NoteBtn_Click(object? sender, EventArgs e)
+        {
+            string? text = NoteDialog.Edit(this, "Reason / Note", doseReasonBox.Text);
+            if (text != null)
+            {
+                doseReasonBox.Text = text;
+                doseReasonBox.SelectionStart = 0;   // show the start of the note in the one-line box
+            }
+        }
+
         private void Form4_Load(object? sender, EventArgs e)
         {
+            noteToolTip.SetToolTip(button1, "Open a larger window to read or type the note");
+
             using var conn = Db.OpenCurrent();
 
             // Prescriber and pharmacy drop-downs: real names, for both adding and editing.
