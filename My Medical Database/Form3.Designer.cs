@@ -323,7 +323,6 @@
 
         #endregion
         public DateTimePicker birthDatePicker;
-        private NumericUpDown numericUpDown1;
         public ComboBox bloodTypeComboBox;
         public Label label10;
         public Label label9;

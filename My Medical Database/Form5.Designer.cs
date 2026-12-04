@@ -240,8 +240,6 @@
         private Label label1;
         private Label label2;
         private Label label3;
-        private ComboBox comboBox1;
-        private ComboBox SeverityBox;
         private Label label4;
         private Label label5;
         public Label label11;

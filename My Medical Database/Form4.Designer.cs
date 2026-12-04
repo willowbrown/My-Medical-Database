@@ -519,10 +519,6 @@
         private Label label10;
         private Label label12;
         private Label label13;
-        private ComboBox FreqTime;
-        private ComboBox comboBox5;
-        private ComboBox comboBox6;
-        private Button button2;
         public TextBox medNameBox;
         public TextBox quantityOnHandBox;
         public ComboBox doseUnitNameBox;
