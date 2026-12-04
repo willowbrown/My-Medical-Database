@@ -2,7 +2,7 @@
 
 A desktop app for Windows and Mac for keeping your family's medical records in one place, stored only on your own computer and encrypted.
 
-**[⬇ Download for Windows](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)** (Windows 10/11, 64-bit)  
+**[⬇ Download for Windows](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Setup.exe)** (installer, Windows 10/11, 64-bit) · [zip without installer](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)  
 **[⬇ Download for Mac](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Mac.zip)** (macOS 12 or later, Apple Silicon or Intel)
 
 ![Medication list](docs/screenshots/medications.png)
@@ -43,13 +43,15 @@ On a Mac, the key is kept in your Keychain instead, and your data is stored in `
 
 ## Installing on Windows
 
-1. Download the zip from the [latest release](https://github.com/willowbrown/My-Medical-Database/releases/latest). Or download it directly: [My-Medical-Database-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip).
-2. Unzip it anywhere you like. You don't need to install .NET.
-3. Run `My Medical Database.exe`. The first time, it creates an empty encrypted database and asks for the first person's details.
+1. Download and run the installer: [My-Medical-Database-Setup.exe](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Setup.exe). You don't need to install .NET.
+2. Choose whether to install for everyone on the PC or only for you. "Only for me" doesn't need an administrator password.
+3. Start **My Medical Database** from the Start menu. The first time, it creates an empty encrypted database and asks for the first person's details.
 
-Keep `My Medical Database.exe` and `e_sqlite3.dll` together in the same folder. `e_sqlite3.dll` is the encryption engine.
+To remove it, use **Settings → Apps**. Uninstalling removes the program only, never your records. Running a newer installer upgrades it in place.
 
-Windows SmartScreen may warn that the app is from an unknown publisher, because it isn't code-signed. Choose **More info → Run anyway**.
+**Without the installer:** download [My-Medical-Database-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip), unzip it anywhere, and run `My Medical Database.exe`. Keep it and `e_sqlite3.dll` (the encryption engine) together in the same folder.
+
+Windows SmartScreen may warn that the installer or app is from an unknown publisher, because it isn't code-signed. Choose **More info → Run anyway**.
 
 ## Installing on a Mac
 
@@ -89,6 +91,12 @@ dotnet publish "My Medical Database/My Medical Database.csproj" -p:PublishProfil
 ```
 
 In Visual Studio, right-click the project, choose **Publish**, and use **FolderProfile**.
+
+Build the Windows installer from that publish folder with [Inno Setup 6](https://jrsoftware.org/isinfo.php) (writes `My-Medical-Database-Setup.exe`):
+
+```powershell
+ISCC.exe /DSourceDir="C:\Publish" /DMyAppVersion=1.2.0 "Installer/MyMedicalDatabase.iss"
+```
 
 Build the Mac version on Windows (written to `C:\Publish\Mac\My-Medical-Database-Mac.zip`):
 

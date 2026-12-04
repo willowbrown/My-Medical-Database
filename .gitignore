@@ -9,3 +9,4 @@ obj/
 *.db
 *.db-journal
 *.mmdkey
+Installer/Output/
