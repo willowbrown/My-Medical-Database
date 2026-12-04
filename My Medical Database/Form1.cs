@@ -12,14 +12,10 @@ namespace My_Medical_Database
     public partial class Form1 : Form
     {
         public string? modding;
-        private bool? isnewprofile;
-        private string? currentform;
-        private string? currentdatabase;
         private string? medname;
         private string? doseunitname;
         private string? doseformname;
         private string? freqintname;
-        private string? note;
         private double? dosequantity;
         private string? strength;
         private int? numofintvs;
@@ -30,13 +26,7 @@ namespace My_Medical_Database
         private string? lastupd;
         private int? quantonhand;
         private string? refilldate;
-        private static string? Password;
-        private static string? fname;
-        private static string? lname;
-        private string? dob;
-        private string? gender;
         private string? dosereason;
-        private int? height;
         private static int? databaseid;
         /// <summary>
         /// The current profile's database file name. Always the saved CurrentDatabase setting, so it can
@@ -48,10 +38,8 @@ namespace My_Medical_Database
             get => Settings.Default.CurrentDatabase;
             set { if (!string.IsNullOrEmpty(value)) Settings.Default.CurrentDatabase = value; }
         }
-        private string? bloodtype;
         private static string? firstname;
         private static string? lastname;
-        private bool data_Entry_OK;
         private string? allergyname;
         private string? allergytype;
         private string? allergyseverity;
@@ -69,22 +57,16 @@ namespace My_Medical_Database
         private string? practitionerLocation;
         private string? practitionernote;
         private int? practitionerid;
-        private bool isdone;
-        private int? profileid;
         private string? pharmacyname;
-        private string? strengthval;
         private string? pharmacyphone;
         private string? pharmacyfax;
         private string? pharmacyweb;
         private string? pharmacylocation;
         private string? pharmacynote;
-        private static bool? allergystatus;
         private static object? formid;
         private static object? profileID;
-        private static string? pw;
         private static string? maindatabasename => Path.Combine(Db.Folder, "MyMedicalDatabase.db");
         private static string? medsql = "SELECT m.ID, m.practitioner_id AS Medication_Name, p.Name AS Practitioner_Name FROM medication m JOIN practitioner p ON m.ID = p.ID;";
-        private static string? strenghtval;
         private static string? folderPath => Db.Folder + Path.DirectorySeparatorChar;
 
 
@@ -497,7 +479,6 @@ namespace My_Medical_Database
             groupBox1.Visible = true;
             dataGridView1.Visible = true;
             groupBox1.Text = "Medication List";
-            currentform = "Medication";
             button3.Visible = false;
             //GetJustNames();
             ShowMedList();
@@ -623,7 +604,6 @@ namespace My_Medical_Database
         {
             if (FormIsOpen()) return;
             button3.Visible = false;
-            currentform = "Allergies";
             EditBtn.Visible = GetAllergyStatus();
             ShowAllergyLists();
         }
@@ -1098,7 +1078,6 @@ namespace My_Medical_Database
         {
             groupBox1.Visible = true;
             dataGridView1.Visible = true;
-            currentform = "Practitioner";
             medsql = "SELECT * FROM practitioner";
             string? dataPath = Path.Combine(folderPath!, Settings.Default.CurrentDatabase!);
             string? cs1 = Db.Cs(dataPath);
