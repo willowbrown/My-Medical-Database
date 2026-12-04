@@ -2,7 +2,7 @@
 
 A desktop app for Windows and Mac for keeping your family's medical records in one place, stored only on your own computer and encrypted.
 
-**[⬇ Download for Windows](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Setup.exe)** (installer, Windows 10/11, 64-bit) · [zip without installer](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)  
+**[⬇ Download for Windows](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Setup.exe)** (installer, Windows 10/11, 64-bit)  
 **[⬇ Download for Mac](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Mac.zip)** (macOS 12 or later, Apple Silicon or Intel)
 
 ![Medication list](docs/screenshots/medications.png)
@@ -48,8 +48,6 @@ On a Mac, the key is kept in your Keychain instead, and your data is stored in `
 3. Start **My Medical Database** from the Start menu. The first time, it creates an empty encrypted database and asks for the first person's details.
 
 To remove it, use **Settings → Apps**. Uninstalling removes the program only, never your records. Running a newer installer upgrades it in place.
-
-**Without the installer:** download [My-Medical-Database-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip), unzip it anywhere, and run `My Medical Database.exe`. Keep it and `e_sqlite3.dll` (the encryption engine) together in the same folder.
 
 Windows SmartScreen may warn that the installer or app is from an unknown publisher, because it isn't code-signed. Choose **More info → Run anyway**.
 
