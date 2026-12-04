@@ -15,7 +15,7 @@ namespace My_Medical_Database
     internal static class KeyStore
     {
         /// <summary>DPAPI-protected key file. Settable so tests can use a throwaway location.</summary>
-        internal static string KeyFilePath = Path.Combine(Db.Folder, "database.key");
+        internal static string KeyFilePath => Path.Combine(Db.Folder, "database.key");
 
         private static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("My Medical Database / database key v1");
         private const int KeyLength = 32;

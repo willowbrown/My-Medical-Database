@@ -4,6 +4,16 @@ A Windows desktop app for keeping your family's medical records in one place, st
 
 **[⬇ Download the latest version](https://github.com/willowbrown/My-Medical-Database/releases/latest)** (Windows 10/11, 64-bit)
 
+![Medication list](docs/screenshots/medications.png)
+
+## Screenshots
+
+All screenshots use made-up sample data.
+
+| Readings | Adding a reading |
+| --- | --- |
+| ![Readings list](docs/screenshots/readings.png) | ![Add a reading](docs/screenshots/add-reading.png) |
+
 ## What it keeps track of
 
 Each person gets their own **profile**, with:

@@ -10,7 +10,7 @@ namespace My_Medical_Database
 {
     public partial class Form4 : Form
     {
-        private static readonly string? folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments) + @"\mmd\";
+        private static string? folderPath => Db.Folder + Path.DirectorySeparatorChar;
 
         private int? _recordId;
         private string? _databasename;

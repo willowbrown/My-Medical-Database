@@ -6,11 +6,15 @@ namespace My_Medical_Database
         ///  The main entry point for the application.
         /// </summary>
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             // To customize application configuration such as set high DPI settings or default font,
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();
+
+            // --data-folder "path": use a different data folder (for screenshots or testing with sample data).
+            int i = Array.FindIndex(args, a => a.Equals("--data-folder", StringComparison.OrdinalIgnoreCase));
+            if (i >= 0 && i + 1 < args.Length) Db.UseFolder(args[i + 1]);
 
             // Every database is encrypted. Unlock the key first (or create it on first run).
             if (!KeyStore.Unlock(out bool createdNewKey))

@@ -27,7 +27,7 @@ namespace My_Medical_Database
         public string? Gender => genderComboBox.Text;
         public double? MyHeight => Convert.ToDouble(heightBox.Text);
         public  string? Bloodtype => bloodTypeComboBox.Text;
-        private static readonly string? folderPath = Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments) + @"\mmd\";
+        private static string? folderPath => Db.Folder + Path.DirectorySeparatorChar;
 
 
 

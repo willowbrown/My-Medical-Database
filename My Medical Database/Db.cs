@@ -7,9 +7,15 @@ namespace My_Medical_Database
     /// <summary>One place for database paths and null-safe reads, shared by all forms.</summary>
     internal static class Db
     {
-        /// <summary>C:\Users\Public\Documents\mmd</summary>
-        public static readonly string Folder =
+        /// <summary>
+        /// C:\Users\Public\Documents\mmd, unless the app was started with --data-folder "path"
+        /// (for screenshots or testing with sample data, without touching the real data).
+        /// </summary>
+        public static string Folder { get; private set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), "mmd");
+
+        /// <summary>Called once at startup, before anything opens a database.</summary>
+        public static void UseFolder(string path) => Folder = Path.GetFullPath(path);
 
         /// <summary>Full path of the selected profile's database file.</summary>
         public static string CurrentPath => Path.Combine(Folder, Settings.Default.CurrentDatabase ?? "");
