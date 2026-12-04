@@ -12,7 +12,7 @@
     <AssemblyName>MyMedicalDatabase</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <ApplicationIcon>..\My Medical Database\MedicalSnake.ico</ApplicationIcon>
   </PropertyGroup>
