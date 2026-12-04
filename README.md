@@ -1,8 +1,9 @@
 # My Medical Database
 
-A Windows desktop app for keeping your family's medical records in one place, stored only on your own PC and encrypted.
+A desktop app for Windows and Mac for keeping your family's medical records in one place, stored only on your own computer and encrypted.
 
-**[⬇ Download the latest version](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)** (Windows 10/11, 64-bit)
+**[⬇ Download for Windows](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)** (Windows 10/11, 64-bit)  
+**[⬇ Download for Mac](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Mac.zip)** (macOS 12 or later, Apple Silicon or Intel)
 
 ![Medication list](docs/screenshots/medications.png)
 
@@ -38,7 +39,9 @@ Each person gets their own **profile**, with:
 
 Your data is stored in `C:\Users\Public\Documents\mmd` (the shared Public Documents folder). Back up that folder as well as your key.
 
-## Installing
+On a Mac, the key is kept in your Keychain instead, and your data is stored in `~/Library/Application Support/MyMedicalDatabase`. Make a backup key with **Back Up Key...** in the top bar.
+
+## Installing on Windows
 
 1. Download the zip from the [latest release](https://github.com/willowbrown/My-Medical-Database/releases/latest). Or download it directly: [My-Medical-Database-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip).
 2. Unzip it anywhere you like. You don't need to install .NET.
@@ -47,6 +50,23 @@ Your data is stored in `C:\Users\Public\Documents\mmd` (the shared Public Docume
 Keep `My Medical Database.exe` and `e_sqlite3.dll` together in the same folder. `e_sqlite3.dll` is the encryption engine.
 
 Windows SmartScreen may warn that the app is from an unknown publisher, because it isn't code-signed. Choose **More info → Run anyway**.
+
+## Installing on a Mac
+
+1. Download [My-Medical-Database-Mac.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-Mac.zip) and unzip it.
+2. Open Terminal, type `bash ` (with a space), drag `install-on-mac.sh` from the unzipped folder into the window, and press Return.
+
+The script installs **My Medical Database** in Applications and starts it. It works on Apple Silicon and Intel Macs, and you don't need to install .NET. The app isn't signed by Apple, so the script signs it for your Mac only.
+
+**Moving records from Windows to a Mac:**
+
+1. On Windows, use **Profile → Export Backup Key...**.
+2. Copy the files from `C:\Users\Public\Documents\mmd` to `~/Library/Application Support/MyMedicalDatabase` on the Mac. Leave out `database.key`.
+3. Start the Mac app. It asks for the backup key file and its password.
+
+The records are the same kind on both, so they can also move from Mac to Windows.
+
+The Mac version is new. Please report problems as an [issue](https://github.com/willowbrown/My-Medical-Database/issues).
 
 ## Building from source
 
@@ -70,9 +90,18 @@ dotnet publish "My Medical Database/My Medical Database.csproj" -p:PublishProfil
 
 In Visual Studio, right-click the project, choose **Publish**, and use **FolderProfile**.
 
+Build the Mac version on Windows (written to `C:\Publish\Mac\My-Medical-Database-Mac.zip`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "My Medical Database.Mac/build-mac.ps1"
+```
+
+The Mac app shares its database, encryption and section code with the Windows app (`My Medical Database/Shared`). You can also run it on Windows for testing: `dotnet run --project "My Medical Database.Mac"`.
+
 ## Built with
 
-- C# / Windows Forms on .NET 10
+- C# / Windows Forms on .NET 10 (Windows)
+- C# / [Avalonia](https://avaloniaui.net/) on .NET 10 (Mac)
 - [System.Data.SQLite](https://system.data.sqlite.org/)
 - [SQLCipher](https://www.zetetic.net/sqlcipher/) native build from `SQLitePCLRawEx.lib.e_sqlcipher`
 
