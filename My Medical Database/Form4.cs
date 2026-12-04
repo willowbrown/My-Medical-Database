@@ -1,9 +1,10 @@
-﻿using My_Medical_Database.Properties;
+using My_Medical_Database.Properties;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Data.SQLite;
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 
 
 namespace My_Medical_Database
@@ -23,7 +24,7 @@ namespace My_Medical_Database
         public string Freq_int_name => frequencyBox.Text;
         public string Dose_freq_name => freqDailyBox.Text;
         public string Medreason_note_name => doseReasonBox.Text;
-        public string Dose_quant => freqCountBox.Text;
+        public string Dose_quant => freqCountBox.Value.ToString(CultureInfo.CurrentCulture);   // 0.5 for a half tablet
         public string Strength => DosageBox.Text;
         public string Num_of_intv => freqTimeBox.Text;
         public string Pract_id => practitionerBox.Text;   // stored in medication.practitioner_name
@@ -71,6 +72,14 @@ namespace My_Medical_Database
             FillNames(conn, practitionerBox, "SELECT practitioner_name FROM Practitioner ORDER BY practitioner_name");
             FillNames(conn, pharmacyBox, "SELECT pharmacy_name FROM Pharmacy ORDER BY pharmacy_name");
 
+            MedicationDocuments.EnsureTable(conn);
+            if (_modding == "Editing" && _recordId != null)
+            {
+                foreach (var d in MedicationDocuments.ForMedication(conn, _recordId.Value))
+                    _docs.Add(new PendingDoc { DocId = d.DocId, Title = d.Title, FileName = d.FileName });
+            }
+            RefreshDocsBox();
+
             if (_modding != "Editing") return;
 
             const string sql = @"SELECT medication_name, dosage_unit_name, dosage_form_name, frequency_interval_name, reason_note,
@@ -103,7 +112,14 @@ namespace My_Medical_Database
             string fb = reader.Str(3);
             string[] parts = fb.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             int every = Array.FindIndex(parts, p => p.Equals("Every", StringComparison.OrdinalIgnoreCase));
-            if (every >= 0)
+            var savedDays = every >= 0 ? FindDays(string.Join(' ', parts.Skip(every + 1))) : [];
+            if (savedDays.Count > 0)
+            {
+                // e.g. "1/2 Tablet Every Monday, Wednesday and Friday"
+                SetDays(savedDays);
+                frequencyBox.Text = DaysOfWeekMode;
+            }
+            else if (every >= 0)
             {
                 frequencyBox.Text = "Every";
                 if (parts.Length > every + 1) SetNumber(freqDailyBox, parts[every + 1]);
@@ -119,7 +135,212 @@ namespace My_Medical_Database
         private static void SetNumber(NumericUpDown box, string text)
         {
             if (!decimal.TryParse(text, out var n)) return;
-            box.Value = Math.Clamp(n, box.Minimum, box.Maximum);
+            if (n < box.Minimum) return;   // e.g. an old record with no dose saved: keep the default of 1
+            box.Value = Math.Min(n, box.Maximum);
+        }
+
+        // ---------- Days of Week ("1/2 Tablet Every Monday, Wednesday and Friday") ----------
+
+        public const string DaysOfWeekMode = "Days of Week";
+
+        private static readonly DayOfWeek[] WeekOrder =
+        [
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
+            DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday,
+        ];
+
+        private readonly HashSet<DayOfWeek> _days = new();
+
+        /// <summary>The ticked days, Monday first.</summary>
+        public IReadOnlyList<DayOfWeek> SelectedDays => WeekOrder.Where(_days.Contains).ToList();
+
+        public void SetDays(IEnumerable<DayOfWeek> days)
+        {
+            _days.Clear();
+            _days.UnionWith(days);
+            UpdateDaysButton();
+        }
+
+        /// <summary>"Monday", "Monday and Friday", "Monday, Wednesday and Friday".</summary>
+        public static string DescribeDays(IEnumerable<DayOfWeek> days)
+        {
+            var names = WeekOrder.Where(days.Contains).Select(d => d.ToString()).ToList();
+            return names.Count <= 1 ? string.Concat(names)
+                : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+        }
+
+        /// <summary>The day names mentioned in a saved frequency, e.g. "... Every Monday, Wednesday and Friday".</summary>
+        public static List<DayOfWeek> FindDays(string text) =>
+            WeekOrder.Where(d => text.Contains(d.ToString(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+        private void UpdateDaysButton()
+        {
+            var days = SelectedDays;
+            daysBtn.Text = (days.Count == 0 ? "Choose days" : string.Join(", ", days.Select(d => d.ToString()[..3]))) + " ▾";
+        }
+
+        private void DaysBtn_Click(object? sender, EventArgs e)
+        {
+            var list = new CheckedListBox
+            {
+                CheckOnClick = true,
+                BorderStyle = BorderStyle.None,
+                Font = new Font("Microsoft Sans Serif", 9.75F),
+                IntegralHeight = false,
+            };
+            foreach (var d in WeekOrder) list.Items.Add(d, _days.Contains(d));
+            list.Size = new Size(daysBtn.Width - 4, list.ItemHeight * WeekOrder.Length + 6);
+            list.ItemCheck += (_, ev) =>
+            {
+                var day = (DayOfWeek)list.Items[ev.Index]!;
+                if (ev.NewValue == CheckState.Checked) _days.Add(day); else _days.Remove(day);
+                UpdateDaysButton();
+            };
+
+            var drop = new ToolStripDropDown { Padding = new Padding(2) };
+            drop.Items.Add(new ToolStripControlHost(list) { Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = list.Size });
+            drop.Closed += (_, _) => BeginInvoke(drop.Dispose);
+            drop.Show(daysBtn, new Point(0, daysBtn.Height));
+            list.Focus();
+        }
+
+        // ---------- Documents / Images ----------
+        // Changes here are kept in memory and only written when the medication is saved,
+        // so Cancel leaves everything as it was.
+
+        private sealed class PendingDoc
+        {
+            public long? DocId;          // null = a new file, not stored yet
+            public string Title = "";
+            public string FileName = "";
+            public byte[]? Data;         // only for new files
+            public override string ToString() => Title.Length > 0 ? Title : FileName;
+        }
+
+        private readonly List<PendingDoc> _docs = new();
+
+        private void RefreshDocsBox(PendingDoc? select = null)
+        {
+            documentsBox.Items.Clear();
+            foreach (var d in _docs) documentsBox.Items.Add(d);
+            if (select != null) documentsBox.SelectedItem = select;
+            else if (_docs.Count > 0) documentsBox.SelectedIndex = 0;
+            UpdateDocButtons();
+        }
+
+        private void UpdateDocButtons()
+        {
+            bool selected = documentsBox.SelectedItem != null;
+            openDocBtn.Enabled = selected;
+            removeBtn.Enabled = selected;
+        }
+
+        private void DocumentsBox_SelectedIndexChanged(object? sender, EventArgs e) => UpdateDocButtons();
+
+        private void AddDocBtn_Click(object? sender, EventArgs e)
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("New file from this PC...", null, (_, _) => AddNewFiles());
+            menu.Items.Add("Document already in Documents && Images...", null, (_, _) => AddExistingDocuments());
+            menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+            menu.Show(addBtn, new Point(0, addBtn.Height));
+        }
+
+        private void AddNewFiles()
+        {
+            using var dlg = new OpenFileDialog
+            {
+                Title = "Choose documents or images for this medication",
+                Filter = "Documents and images|*.pdf;*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.tif;*.tiff;*.doc;*.docx;*.txt|All files|*.*",
+                Multiselect = true,
+            };
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            PendingDoc? last = null;
+            foreach (string path in dlg.FileNames)
+            {
+                var info = new FileInfo(path);
+                if (info.Length > 50L * 1024 * 1024)
+                {
+                    MessageBox.Show($"\"{info.Name}\" is larger than 50 MB, so it wasn't added.", "File too large",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    continue;
+                }
+                last = new PendingDoc
+                {
+                    Title = Path.GetFileNameWithoutExtension(info.Name),
+                    FileName = info.Name,
+                    Data = File.ReadAllBytes(path),
+                };
+                _docs.Add(last);
+            }
+            if (last != null) RefreshDocsBox(last);
+        }
+
+        private void AddExistingDocuments()
+        {
+            List<AttachedDocument> available;
+            using (var conn = Db.OpenCurrent())
+                available = MedicationDocuments.All(conn);
+            available.RemoveAll(a => _docs.Any(d => d.DocId == a.DocId));
+
+            if (available.Count == 0)
+            {
+                MessageBox.Show("There are no other documents in Documents & Images yet.\n\nUse \"New file from this PC...\" to add one.",
+                    "Add Document", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var picked = DocumentPicker.Pick(this, available);
+            PendingDoc? last = null;
+            foreach (var a in picked)
+            {
+                last = new PendingDoc { DocId = a.DocId, Title = a.Title, FileName = a.FileName };
+                _docs.Add(last);
+            }
+            if (last != null) RefreshDocsBox(last);
+        }
+
+        private void RemoveDocBtn_Click(object? sender, EventArgs e)
+        {
+            if (documentsBox.SelectedItem is not PendingDoc d) return;
+            int index = documentsBox.SelectedIndex;
+            _docs.Remove(d);
+            RefreshDocsBox(_docs.Count == 0 ? null : _docs[Math.Min(index, _docs.Count - 1)]);
+        }
+
+        private void OpenDocBtn_Click(object? sender, EventArgs e)
+        {
+            if (documentsBox.SelectedItem is not PendingDoc d) return;
+
+            byte[]? data = d.Data;
+            string name = d.FileName;
+            if (data == null && d.DocId != null)
+            {
+                using var conn = Db.OpenCurrent();
+                var file = MedicationDocuments.ReadFile(conn, d.DocId.Value);
+                if (file != null) (data, name) = (file.Value.Data, file.Value.FileName);
+            }
+            if (data == null)
+            {
+                MessageBox.Show("No file is stored for this document.");
+                return;
+            }
+            Form1.OpenDocumentFile(d.DocId?.ToString(CultureInfo.InvariantCulture) ?? "new", name, data);
+        }
+
+        /// <summary>
+        /// Stores any new files and links this medication to exactly the documents in the list.
+        /// Called by Form1 inside the same transaction that saves the medication.
+        /// </summary>
+        public void SaveDocuments(SQLiteConnection conn, SQLiteTransaction tx, long medicationId)
+        {
+            var ids = new List<long>();
+            foreach (var d in _docs)
+            {
+                ids.Add(d.DocId ?? MedicationDocuments.AddFile(conn, tx, d.Title, d.FileName, d.Data!));
+            }
+            MedicationDocuments.SetLinks(conn, tx, medicationId, ids);
         }
 
         private static void FillNames(SQLiteConnection conn, ComboBox box, string sql)
@@ -146,42 +367,27 @@ namespace My_Medical_Database
         }
 
         private void frequencyBox_TextChanged(object sender, EventArgs e)
-        {                      
-            switch (frequencyBox.Text)
+        {
+            // How many to take (1/2, 1, 1 1/2...) applies to every frequency, so it is always shown.
+            // The "every N hours/days" boxes are only for "Every".
+            // "Days of Week" shows the day picker instead.
+            bool every = frequencyBox.Text == "Every";
+            bool days = frequencyBox.Text == DaysOfWeekMode;
+            label14.Text = frequencyBox.Text switch
             {
-                case "Daily":
-                    label14.Text = "Per Day";
-                    freqCountBox.Visible = false;
-                    freqDailyBox.Visible = false;
-                    break;
-                case "Hourly":
-                    label14.Text = "Per Hour";
-                    freqCountBox.Visible = false;
-                    freqDailyBox.Visible = false;
-                    break;
-                case "Weekly":
-                    label14.Text = "Per Week";
-                    freqCountBox.Visible = false;
-                    freqDailyBox.Visible = false;
-                    break;
-                case "Monthly":
-                    label14.Text = "Per Month";
-                    freqCountBox.Visible = false;
-                    freqDailyBox.Visible = false;
-                    break;
-                case "Every":
-                    label14.Text = "Every";
-                    freqCountBox.Visible = true;
-                    freqTimeBox.Visible = true;
-                    freqDailyBox.Visible = true;
-                    break;
-                case "As Needed":
-                    label14.Text = "";
-                    freqCountBox.Visible = false;
-                    freqDailyBox.Visible = false;
-                    freqTimeBox.Visible = false;
-                    break;
-            }
+                "Daily" => "Per Day",
+                "Hourly" => "Per Hour",
+                "Weekly" => "Per Week",
+                "Monthly" => "Per Month",
+                "Every" => "Every",
+                DaysOfWeekMode => "On",
+                _ => "",
+            };
+            freqCountBox.Visible = true;
+            freqDailyBox.Visible = every;
+            freqTimeBox.Visible = every;
+            daysBtn.Visible = days;
+            if (days) UpdateDaysButton();
         }
 
         private void startDateBox_ValueChanged(object sender, EventArgs e)

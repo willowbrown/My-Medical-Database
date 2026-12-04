@@ -773,6 +773,7 @@ namespace My_Medical_Database
             using SQLiteCommand cmd = new($"DELETE FROM {section.Table} WHERE {section.IdColumn} = @id", conn);
             cmd.Parameters.AddWithValue("@id", id);
             cmd.ExecuteNonQuery();
+            if (section == Sections.Documents) MedicationDocuments.RemoveOrphans(conn);   // unlink it from medications
             RefreshSection(section);
         }
 
@@ -796,9 +797,20 @@ namespace My_Medical_Database
             }
 
             byte[] data = (byte[])r["file_data"];
-            string name = r.IsDBNull(1) ? "document" : Path.GetFileName(r.GetString(1));
+            string name = r.IsDBNull(1) ? "document" : r.GetString(1);
+            OpenDocumentFile(Convert.ToString(id, System.Globalization.CultureInfo.InvariantCulture)!, name, data);
+        }
+
+        /// <summary>
+        /// Writes a document to a temp file and opens it with its default program. The temp folder is
+        /// emptied when the app starts and closes.
+        /// </summary>
+        internal static void OpenDocumentFile(string prefix, string fileName, byte[] data)
+        {
+            string name = Path.GetFileName(fileName);
+            if (name.Length == 0) name = "document";
             Directory.CreateDirectory(TempDocFolder);
-            string path = Path.Combine(TempDocFolder, $"{id}_{name}");
+            string path = Path.Combine(TempDocFolder, $"{prefix}_{name}");
             File.WriteAllBytes(path, data);
             try
             {
@@ -859,6 +871,8 @@ namespace My_Medical_Database
                 cmd.Parameters.AddWithValue("@id", id);
                 cmd.ExecuteNonQuery();
                 tx.Commit();
+                // A deleted medication's documents stay in Documents & Images; only the links go.
+                if (list.Table == "Medication") MedicationDocuments.RemoveOrphans(conn);
             }
             RefreshCurrentView();
         }
@@ -1461,12 +1475,15 @@ namespace My_Medical_Database
         private static string DescribeFrequency(Form4 f4)
         {
             string form = f4.doseFormBox.Text;
-            if (Db.ParseDouble(f4.Dose_quant) > 1 && form.Length > 0 && !form.EndsWith('s')) form += "s";
+            decimal count = f4.freqCountBox.Value;
+            if (count > 1 && form.Length > 0 && !form.EndsWith('s')) form += "s";
+            string amount = FractionUpDown.Format(count);   // "1/2", "1 1/2", "2"
             return f4.Freq_int_name switch
             {
-                "Every" => $"{f4.Dose_quant} {form} Every {f4.freqDailyBox.Text} {f4.freqTimeBox.Text}".Trim(),
+                "Every" => $"{amount} {form} Every {f4.freqDailyBox.Text} {f4.freqTimeBox.Text}".Trim(),
+                Form4.DaysOfWeekMode => $"{amount} {form} Every {Form4.DescribeDays(f4.SelectedDays)}".Trim(),
                 "" => "",
-                _ => $"{f4.Freq_int_name} {f4.Dose_quant} {form}".Trim(),   // Daily, Weekly, As Needed...
+                _ => $"{f4.Freq_int_name} {amount} {form}".Trim(),   // Daily, Weekly, As Needed...
             };
         }
 
@@ -1548,6 +1565,11 @@ namespace My_Medical_Database
                             MessageBox.Show("Please enter the medication name.");
                             return;
                         }
+                        if (f4.Freq_int_name == Form4.DaysOfWeekMode && f4.SelectedDays.Count == 0)
+                        {
+                            MessageBox.Show("Please choose which days of the week to take it.");
+                            return;
+                        }
                         if (Db.ParseInt(f4.Dose_freq_name) > 1 && !string.IsNullOrEmpty(doseformname) && !doseformname.EndsWith('s'))
                         {
                             doseformname += "s";
@@ -1593,7 +1615,8 @@ namespace My_Medical_Database
                             using SQLiteConnection conn = new(cs);
 
                             conn.Open();
-                            using SQLiteCommand cmd = new(sql, conn);
+                            using var tx = conn.BeginTransaction();   // medication and its documents together
+                            using SQLiteCommand cmd = new(sql, conn, tx);
 
                             dose = DescribeFrequency(f4);
                             freqintname = dose;
@@ -1615,6 +1638,8 @@ namespace My_Medical_Database
                             cmd.Parameters.AddWithValue("@quantonhand", quantonhand);
                             cmd.Parameters.AddWithValue("@refilldate", refilldate);
                             cmd.ExecuteNonQuery();
+                            f4.SaveDocuments(conn, tx, conn.LastInsertRowId);
+                            tx.Commit();
                             modding = "";
 
                             f4.Close();
@@ -1642,7 +1667,8 @@ namespace My_Medical_Database
                             string? cs = Db.Cs(dbPath);
                             using SQLiteConnection conn = new(cs);
                             conn.Open();
-                            using SQLiteCommand cmd = new(sql, conn);
+                            using var tx = conn.BeginTransaction();   // medication and its documents together
+                            using SQLiteCommand cmd = new(sql, conn, tx);
                             cmd.Parameters.AddWithValue("@medname", medname);
                             cmd.Parameters.AddWithValue("@doseuname", dosage);
                             cmd.Parameters.AddWithValue("@dosefname", doseformname);
@@ -1661,6 +1687,8 @@ namespace My_Medical_Database
                             cmd.Parameters.AddWithValue("@refilldate", refilldate);
                             cmd.Parameters.AddWithValue("@id", Convert.ToInt32(formid));   // the medication being edited
                             cmd.ExecuteNonQuery();
+                            f4.SaveDocuments(conn, tx, Convert.ToInt32(formid));
+                            tx.Commit();
                             f4.Close();
                             AddBtn.Visible = true;
                             SaveBtn.Visible = false;

@@ -45,7 +45,7 @@
             quantityOnHandBox = new TextBox();
             doseUnitNameBox = new ComboBox();
             doseFormBox = new ComboBox();
-            freqCountBox = new NumericUpDown();
+            freqCountBox = new FractionUpDown();
             label14 = new Label();
             freqDailyBox = new NumericUpDown();
             refillBox = new DateTimePicker();
@@ -62,6 +62,8 @@
             practitionerBox = new ComboBox();
             pharmacyBox = new ComboBox();
             removeBtn = new Button();
+            openDocBtn = new Button();
+            daysBtn = new Button();
             lastUpdatedBox = new DateTimePicker();
             label15 = new Label();
             textBox1 = new TextBox();
@@ -231,10 +233,12 @@
             // freqCountBox
             // 
             freqCountBox.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
+            freqCountBox.DecimalPlaces = 2;
+            freqCountBox.Increment = new decimal(new int[] { 5, 0, 0, 65536 });
             freqCountBox.Location = new Point(281, 117);
-            freqCountBox.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
+            freqCountBox.Minimum = new decimal(new int[] { 25, 0, 0, 131072 });
             freqCountBox.Name = "freqCountBox";
-            freqCountBox.Size = new Size(50, 22);
+            freqCountBox.Size = new Size(58, 22);
             freqCountBox.TabIndex = 6;
             freqCountBox.Value = new decimal(new int[] { 1, 0, 0, 0 });
             // 
@@ -242,7 +246,7 @@
             // 
             label14.AutoSize = true;
             label14.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
-            label14.Location = new Point(334, 121);
+            label14.Location = new Point(343, 121);
             label14.Name = "label14";
             label14.Size = new Size(63, 16);
             label14.TabIndex = 57;
@@ -308,14 +312,27 @@
             // documentsBox
             // 
             documentsBox.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
+            documentsBox.DropDownStyle = ComboBoxStyle.DropDownList;
             documentsBox.FormattingEnabled = true;
             documentsBox.Location = new Point(153, 363);
             documentsBox.Name = "documentsBox";
-            documentsBox.Size = new Size(230, 24);
+            documentsBox.Size = new Size(170, 24);
             documentsBox.TabIndex = 17;
-            // 
+            documentsBox.SelectedIndexChanged += DocumentsBox_SelectedIndexChanged;
+            //
+            // openDocBtn
+            //
+            openDocBtn.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
+            openDocBtn.Location = new Point(329, 364);
+            openDocBtn.Name = "openDocBtn";
+            openDocBtn.Size = new Size(58, 23);
+            openDocBtn.TabIndex = 76;
+            openDocBtn.Text = "Open";
+            openDocBtn.UseVisualStyleBackColor = true;
+            openDocBtn.Click += OpenDocBtn_Click;
+            //
             // addBtn
-            // 
+            //
             addBtn.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
             addBtn.Location = new Point(488, 364);
             addBtn.Name = "addBtn";
@@ -323,6 +340,7 @@
             addBtn.TabIndex = 69;
             addBtn.Text = "Add";
             addBtn.UseVisualStyleBackColor = true;
+            addBtn.Click += AddDocBtn_Click;
             // 
             // textBox4
             // 
@@ -336,7 +354,7 @@
             // 
             frequencyBox.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
             frequencyBox.FormattingEnabled = true;
-            frequencyBox.Items.AddRange(new object[] { "Daily", "Hourly", "Monthly", "Weekly", "Every", "As Needed" });
+            frequencyBox.Items.AddRange(new object[] { "Daily", "Hourly", "Monthly", "Weekly", "Days of Week", "Every", "As Needed" });
             frequencyBox.Location = new Point(152, 117);
             frequencyBox.Name = "frequencyBox";
             frequencyBox.Size = new Size(123, 24);
@@ -392,6 +410,20 @@
             removeBtn.TabIndex = 77;
             removeBtn.Text = "Remove";
             removeBtn.UseVisualStyleBackColor = true;
+            removeBtn.Click += RemoveDocBtn_Click;
+            //
+            // daysBtn
+            //
+            daysBtn.Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
+            daysBtn.Location = new Point(372, 116);
+            daysBtn.Name = "daysBtn";
+            daysBtn.Size = new Size(170, 24);
+            daysBtn.TabIndex = 9;
+            daysBtn.Text = "Choose days ▾";
+            daysBtn.TextAlign = ContentAlignment.MiddleLeft;
+            daysBtn.UseVisualStyleBackColor = true;
+            daysBtn.Visible = false;
+            daysBtn.Click += DaysBtn_Click;
             // 
             // lastUpdatedBox
             // 
@@ -429,6 +461,8 @@
             Controls.Add(textBox1);
             Controls.Add(label15);
             Controls.Add(lastUpdatedBox);
+            Controls.Add(daysBtn);
+            Controls.Add(openDocBtn);
             Controls.Add(removeBtn);
             Controls.Add(pharmacyBox);
             Controls.Add(practitionerBox);
@@ -503,7 +537,7 @@
         public TextBox quantityOnHandBox;
         public ComboBox doseUnitNameBox;
         public ComboBox doseFormBox;
-        public NumericUpDown freqCountBox;
+        public FractionUpDown freqCountBox;
         public Label label14;
         public NumericUpDown freqDailyBox;
         public DateTimePicker refillBox;
@@ -520,6 +554,8 @@
         public ComboBox practitionerBox;
         public ComboBox pharmacyBox;
         public Button removeBtn;
+        public Button openDocBtn;
+        public Button daysBtn;
         public Label label11;
         private Label label15;
         public DateTimePicker lastUpdatedBox;

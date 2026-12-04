@@ -161,9 +161,8 @@ namespace My_Medical_Database
                 cmd.ExecuteNonQuery();
 
 
-                SQL = "CREATE TABLE IF NOT EXISTS Medication_Docs (ID INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    "medication_id INTEGER UNIQUE REFERENCES Medication(ID) ON DELETE CASCADE, " +
-                    "doc_id INTEGER UNIQUE REFERENCES Document(ID) ON DELETE CASCADE)";
+                // Any number of documents per medication (see MedicationDocuments).
+                SQL = MedicationDocuments.CreateTableSql;
                 cmd = new SQLiteCommand(SQL, connection);
                 cmd.ExecuteNonQuery();
 
