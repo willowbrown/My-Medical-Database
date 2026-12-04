@@ -35,8 +35,6 @@
             groupBox1 = new GroupBox();
             panel1 = new Panel();
             dataGridView1 = new DataGridView();
-            button1 = new Button();
-            EditSelectedBtn = new Button();
             ConditionsBtn = new Button();
             ReadingsBtn = new Button();
             AllergiesBtn = new Button();
@@ -149,27 +147,6 @@
             dataGridView1.TabIndex = 0;
             dataGridView1.CellDoubleClick += dataGridView1_CellDoubleClick;
             dataGridView1.DataBindingComplete += DataGridView1_DataBindingComplete;
-            // 
-            // button1
-            // 
-            button1.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            button1.Image = Resources.Addbtn1;
-            button1.Location = new Point(751, 0);
-            button1.Name = "button1";
-            button1.Size = new Size(42, 42);
-            button1.TabIndex = 1;
-            button1.UseVisualStyleBackColor = true;
-            // 
-            // EditSelectedBtn
-            // 
-            EditSelectedBtn.BackgroundImageLayout = ImageLayout.Center;
-            EditSelectedBtn.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
-            EditSelectedBtn.Image = Resources.editBtn;
-            EditSelectedBtn.Location = new Point(798, 0);
-            EditSelectedBtn.Name = "EditSelectedBtn";
-            EditSelectedBtn.Size = new Size(42, 42);
-            EditSelectedBtn.TabIndex = 3;
-            EditSelectedBtn.UseVisualStyleBackColor = true;
             // 
             // ConditionsBtn
             // 
@@ -583,8 +560,6 @@
         private Button MedicationsBtn;
         private Button ContactsBtn;
         private StatusStrip statusStrip1;
-        private Button button1;
-        private Button EditSelectedBtn;
         private Button ConditionsBtn;
         private Button ReadingsBtn;
         private Button AllergiesBtn;
