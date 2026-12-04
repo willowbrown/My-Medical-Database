@@ -1,7 +1,7 @@
 namespace My_Medical_Database
 {
     /// <summary>
-    /// Field layouts for the sections edited with <see cref="RecordEditorForm"/>.
+    /// Field layouts for the sections edited with the generic record editor (RecordEditorForm on Windows).
     /// Each Key must match the groupBox1.Text that Form1 sets when showing that list.
     /// Column names match the tables created in Form1.CreateDatabase.
     /// </summary>

@@ -116,37 +116,12 @@ namespace My_Medical_Database
             }
         }
 
-        // ---------- Backup key file: password-protected with PBKDF2 + AES-GCM ----------
-        // Layout: "MMDK" | version(1) | iterations(int32 LE) | salt(16) | nonce(12) | tag(16) | ciphertext(32)
+        // ---------- Backup key file (format in Shared/KeyBackup.cs) ----------
 
-        private static readonly byte[] Magic = "MMDK"u8.ToArray();
-        private const int Iterations = 600_000;
+        public static byte[] CreateBackup(string password) =>
+            KeyBackup.Create(Key ?? throw new InvalidOperationException("The database key has not been unlocked."), password);
 
-        public static byte[] CreateBackup(string password)
-        {
-            if (Key == null) throw new InvalidOperationException("The database key has not been unlocked.");
-            byte[] salt = RandomNumberGenerator.GetBytes(16), nonce = RandomNumberGenerator.GetBytes(12);
-            byte[] wrapKey = Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32);
-            byte[] cipher = new byte[Key.Length], tag = new byte[16];
-            using (var aes = new AesGcm(wrapKey, 16)) aes.Encrypt(nonce, Key, cipher, tag, Magic);
-
-            using var ms = new MemoryStream();
-            ms.Write(Magic); ms.WriteByte(1); ms.Write(BitConverter.GetBytes(Iterations));
-            ms.Write(salt); ms.Write(nonce); ms.Write(tag); ms.Write(cipher);
-            return ms.ToArray();
-        }
-
-        public static byte[] ReadBackup(byte[] file, string password)
-        {
-            if (file.Length != 4 + 1 + 4 + 16 + 12 + 16 + KeyLength || !file.AsSpan(0, 4).SequenceEqual(Magic) || file[4] != 1)
-                throw new CryptographicException("Not a backup key file.");
-            int iterations = BitConverter.ToInt32(file, 5);
-            byte[] salt = file[9..25], nonce = file[25..37], tag = file[37..53], cipher = file[53..];
-            byte[] wrapKey = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, 32);
-            byte[] key = new byte[KeyLength];
-            using (var aes = new AesGcm(wrapKey, 16)) aes.Decrypt(nonce, cipher, tag, key, Magic);   // throws on wrong password
-            return key;
-        }
+        public static byte[] ReadBackup(byte[] file, string password) => KeyBackup.Read(file, password);
 
         /// <summary>Profile → Export Backup Key...</summary>
         public static void ExportInteractive(IWin32Window owner)
