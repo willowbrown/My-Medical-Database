@@ -2,7 +2,7 @@
 
 A Windows desktop app for keeping your family's medical records in one place, stored only on your own PC and encrypted.
 
-**[⬇ Download the latest version](https://github.com/willowbrown/My-Medical-Database/releases/latest)** (Windows 10/11, 64-bit)
+**[⬇ Download the latest version](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip)** (Windows 10/11, 64-bit)
 
 ![Medication list](docs/screenshots/medications.png)
 
@@ -40,7 +40,7 @@ Your data is stored in `C:\Users\Public\Documents\mmd` (the shared Public Docume
 
 ## Installing
 
-1. Download the zip from the [latest release](https://github.com/willowbrown/My-Medical-Database/releases/latest). For example, version 1.1.0 is [My-Medical-Database-v1.1.0-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/download/v1.1.0/My-Medical-Database-v1.1.0-win-x64.zip).
+1. Download the zip from the [latest release](https://github.com/willowbrown/My-Medical-Database/releases/latest). Or download it directly: [My-Medical-Database-win-x64.zip](https://github.com/willowbrown/My-Medical-Database/releases/latest/download/My-Medical-Database-win-x64.zip).
 2. Unzip it anywhere you like. You don't need to install .NET.
 3. Run `My Medical Database.exe`. The first time, it creates an empty encrypted database and asks for the first person's details.
 
