@@ -496,7 +496,6 @@ namespace My_Medical_Database
             if (FormIsOpen()) return;
             groupBox1.Visible = true;
             dataGridView1.Visible = true;
-            panel2.Visible = false;
             groupBox1.Text = "Medication List";
             currentform = "Medication";
             button3.Visible = false;
@@ -577,9 +576,7 @@ namespace My_Medical_Database
 
             if (dataGridView1.Rows.Count > 0)
             {
-
                 dataGridView1.Rows[0].Cells[1].Selected = true;
-                fromDateBox.Text = Convert.ToString(dataGridView1!.SelectedRows[0]!.Cells[9]!.Value!);
             }
         }
 
@@ -612,14 +609,12 @@ namespace My_Medical_Database
 
         private void ShowProfile()
         {
-            panel2.Visible = false;
             contextMenuStrip2.Show(ProfileBtn, new Point(0, ProfileBtn.Height));
         }
 
         private void MedicalHistoryBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowFamilyHistory();
         }
 
@@ -627,7 +622,6 @@ namespace My_Medical_Database
         private void AllergiesBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             button3.Visible = false;
             currentform = "Allergies";
             EditBtn.Visible = GetAllergyStatus();
@@ -696,7 +690,6 @@ namespace My_Medical_Database
         /// <summary>Puts the main list back on screen with the right toolbar buttons.</summary>
         private void ShowList(string title, DataTable dt)
         {
-            panel2.Visible = false;
             groupBox1.Text = title;
             groupBox1.Visible = true;
             dataGridView1.Visible = true;
@@ -1138,16 +1131,9 @@ namespace My_Medical_Database
 
 
 
-        private void GetPageBtn_Click(object sender, EventArgs e)
-        {
-            Form2 form2 = new();
-            form2.Show();
-        }
-
         private void ConditionsBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowConditions();
         }
 
@@ -1155,7 +1141,6 @@ namespace My_Medical_Database
         private void PharmacyBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             button3.Visible = false;
             ShowPharmList();
         }
@@ -1163,14 +1148,12 @@ namespace My_Medical_Database
         private void ReadingsBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowReadings();
         }
 
         private void NotesBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowNotes();
         }
 
@@ -1179,14 +1162,12 @@ namespace My_Medical_Database
         private void InsurancesBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowInsurance();
         }
 
         private void DocumentsBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             ShowDocuments();
         }
 
@@ -1195,7 +1176,6 @@ namespace My_Medical_Database
         private void PractitionersBtn_Click(object sender, EventArgs e)
         {
             if (FormIsOpen()) return;
-            panel2.Visible = false;
             button3.Visible = false;
             ShowPractitioners(databasename!);
         }
@@ -2250,11 +2230,6 @@ namespace My_Medical_Database
 
 
 
-
-        private void button2_Click(object sender, EventArgs e)
-        {
-            groupBox1.Visible = false;
-        }
 
 
 

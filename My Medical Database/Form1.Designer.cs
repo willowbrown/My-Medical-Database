@@ -60,11 +60,6 @@
             button3 = new Button();
             EditBtn = new Button();
             AddBtn = new Button();
-            panel2 = new Panel();
-            toDateBox = new Label();
-            fromDateBox = new Label();
-            label3 = new Label();
-            label2 = new Label();
             profileBox = new ComboBox();
             groupBox1.SuspendLayout();
             panel1.SuspendLayout();
@@ -72,7 +67,6 @@
             contextMenuStrip2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBox1).BeginInit();
             databaseToolBox.SuspendLayout();
-            panel2.SuspendLayout();
             SuspendLayout();
             // 
             // MedicationsBtn
@@ -447,56 +441,6 @@
             AddBtn.UseVisualStyleBackColor = true;
             AddBtn.Click += AddBtn_Click;
             // 
-            // panel2
-            // 
-            panel2.Controls.Add(toDateBox);
-            panel2.Controls.Add(fromDateBox);
-            panel2.Controls.Add(label3);
-            panel2.Controls.Add(label2);
-            panel2.Location = new Point(327, 159);
-            panel2.Name = "panel2";
-            panel2.Size = new Size(581, 35);
-            panel2.TabIndex = 24;
-            panel2.Visible = false;
-            // 
-            // toDateBox
-            // 
-            toDateBox.BackColor = Color.White;
-            toDateBox.Font = new Font("Segoe UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            toDateBox.Location = new Point(354, 7);
-            toDateBox.Name = "toDateBox";
-            toDateBox.Size = new Size(221, 23);
-            toDateBox.TabIndex = 26;
-            toDateBox.TextAlign = ContentAlignment.MiddleLeft;
-            // 
-            // fromDateBox
-            // 
-            fromDateBox.BackColor = Color.White;
-            fromDateBox.Font = new Font("Segoe UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            fromDateBox.Location = new Point(72, 7);
-            fromDateBox.Name = "fromDateBox";
-            fromDateBox.Size = new Size(221, 23);
-            fromDateBox.TabIndex = 25;
-            fromDateBox.TextAlign = ContentAlignment.MiddleLeft;
-            // 
-            // label3
-            // 
-            label3.AutoSize = true;
-            label3.Location = new Point(303, 11);
-            label3.Name = "label3";
-            label3.Size = new Size(47, 15);
-            label3.TabIndex = 23;
-            label3.Text = "To Date";
-            // 
-            // label2
-            // 
-            label2.AutoSize = true;
-            label2.Location = new Point(6, 11);
-            label2.Name = "label2";
-            label2.Size = new Size(62, 15);
-            label2.TabIndex = 22;
-            label2.Text = "From Date";
-            // 
             // profileBox
             // 
             profileBox.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point, 0);
@@ -515,7 +459,6 @@
             BackColor = SystemColors.AppWorkspace;
             ClientSize = new Size(1636, 746);
             Controls.Add(profileBox);
-            Controls.Add(panel2);
             Controls.Add(databaseToolBox);
             Controls.Add(PharmacyBtn);
             Controls.Add(label1);
@@ -549,8 +492,6 @@
             contextMenuStrip2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBox1).EndInit();
             databaseToolBox.ResumeLayout(false);
-            panel2.ResumeLayout(false);
-            panel2.PerformLayout();
             ResumeLayout(false);
             PerformLayout();
         }
@@ -585,11 +526,6 @@
         public ToolStripMenuItem addNewProfileBtn;
         private DataGridView dataGridView1;
         public Button EditBtn;
-        private Panel panel2;
-        private Label label3;
-        private Label label2;
-        private Label fromDateBox;
-        private Label toDateBox;
         public Button button3;
         public Button cancelBtn;
         private ComboBox profileBox;
