@@ -33,6 +33,9 @@ namespace My_Medical_Database
                 if (converted > 0)
                     MessageBox.Show($"Your data is now encrypted ({converted} database file{(converted == 1 ? "" : "s")}).",
                         "My Medical Database", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                // Names saved by older versions used a fixed, public key. Re-encrypt them with the protected key.
+                NameCipher.UpgradeAll(mainDb);
             }
             catch (Exception ex)
             {

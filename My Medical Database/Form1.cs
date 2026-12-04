@@ -148,19 +148,9 @@ namespace My_Medical_Database
             return name;
         }
 
-        private static string DecryptName(string? cipher, byte[] key, byte[] iv)
-        {
-            if (string.IsNullOrEmpty(cipher)) return "";
-            try { return DecryptString(cipher, key, iv); }
-            catch (FormatException) { return cipher; }               // older unencrypted value
-            catch (CryptographicException) { return cipher; }
-        }
-
         /// <summary>Fills the profile drop-down from the main database and selects the current profile.</summary>
         private void LoadProfiles()
         {
-            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-            byte[] iv = new byte[16];
             var items = new List<ProfileItem>();
 
             using (var conn = new SQLiteConnection(Db.Cs(maindatabasename)))
@@ -172,7 +162,7 @@ namespace My_Medical_Database
                 {
                     string db = r.Str(0);
                     if (db.Length == 0 || !File.Exists(Path.Combine(folderPath!, db))) continue;
-                    string first = DecryptName(r.Str(1), key, iv), last = DecryptName(r.Str(2), key, iv);
+                    string first = NameCipher.Decrypt(r.Str(1)), last = NameCipher.Decrypt(r.Str(2));
                     items.Add(new ProfileItem(db, $"{last}, {first}"));
                 }
             }
@@ -294,9 +284,7 @@ namespace My_Medical_Database
             }
             object height = double.TryParse(f3.heightBox.Text, out double h) ? h : DBNull.Value;
 
-            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-            byte[] iv = new byte[16];
-            string encFirst = EncryptString(first, key, iv), encLast = EncryptString(last, key, iv);
+            string encFirst = NameCipher.Encrypt(first), encLast = NameCipher.Encrypt(last);
 
             if (modding == "Inserting")
             {
@@ -359,31 +347,8 @@ namespace My_Medical_Database
 
 
 
-        static string EncryptString(string plainText, byte[] key, byte[] iv)
-        {
-            using Aes aes = Aes.Create();
-            aes.Key = key;
-            aes.IV = iv;
-            ICryptoTransform encryptor = aes.CreateEncryptor(aes.Key, aes.IV);
-            using var ms = new MemoryStream();
-            using var cs = new CryptoStream(ms, encryptor, CryptoStreamMode.Write);
-            using (var sw = new StreamWriter(cs))
-            {
-                sw.Write(plainText);
-            }
-            return Convert.ToBase64String(ms.ToArray());
-        }
 
 
-        static string DecryptString(string cipherText, byte[] key, byte[] iv)
-        {
-            using var aes = Aes.Create();
-            aes.Key = key; aes.IV = iv;
-            var decryptor = aes.CreateDecryptor(aes.Key, aes.IV);
-            byte[] cipherBytes = Convert.FromBase64String(cipherText);
-            byte[] decryptedBytes = decryptor.TransformFinalBlock(cipherBytes, 0, cipherBytes.Length);
-            return Encoding.UTF8.GetString(decryptedBytes);
-        }
 
 
 
@@ -421,8 +386,6 @@ namespace My_Medical_Database
 
         private static void AddDataToMainDatabase(string? dbname, string? v1, string? v2)
         {
-            byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-            byte[] iv = new byte[16];
             string sql = @"INSERT INTO USER (database_name, first_name_encrypted, last_name_encrypted) VALUES (@dbname, @fn, @ln);SELECT last_insert_rowid();";
             string? dbPath = Path.Combine(folderPath!, maindatabasename!);
             string? cs = Db.Cs(dbPath);
@@ -430,8 +393,8 @@ namespace My_Medical_Database
             conn.Open();
             using var cmd = new SQLiteCommand(sql, conn);
             cmd.Parameters.AddWithValue("@dbname", dbname);
-            cmd.Parameters.AddWithValue("@fn", EncryptString(v1!, key, iv));
-            cmd.Parameters.AddWithValue("@ln", EncryptString(v2!, key, iv));
+            cmd.Parameters.AddWithValue("@fn", NameCipher.Encrypt(v1!));
+            cmd.Parameters.AddWithValue("@ln", NameCipher.Encrypt(v2!));
             var tempid = cmd.ExecuteScalar();
             Settings.Default.CurrentMainDbId = tempid.ToString();
             Settings.Default.Save();

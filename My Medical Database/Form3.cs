@@ -118,15 +118,6 @@ namespace My_Medical_Database
         }
 
 
-        static string DecryptString(string cipherText, byte[] key, byte[] iv)
-        {
-            using var aes = Aes.Create();
-            aes.Key = key; aes.IV = iv;
-            var decryptor = aes.CreateDecryptor(aes.Key, aes.IV);
-            byte[] cipherBytes = Convert.FromBase64String(cipherText);
-            byte[] decryptedBytes = decryptor.TransformFinalBlock(cipherBytes, 0, cipherBytes.Length);
-            return Encoding.UTF8.GetString(decryptedBytes);
-        }
 
 
 
@@ -135,8 +126,6 @@ namespace My_Medical_Database
         {                       
             if (_modding == "Editing")
             {
-                byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes("5690Dt2026!"));
-                byte[] iv = new byte[16];
                 const string sql = "SELECT first_name, last_name, birth_date, gender, height_centimeters, database_id, blood_type FROM profile WHERE ID = @id";
                 using var connection = Db.OpenCurrent();
                 using var cmd1 = new SQLiteCommand(sql, connection);
@@ -144,8 +133,8 @@ namespace My_Medical_Database
                 using SQLiteDataReader reader = cmd1.ExecuteReader();
                 if (reader.Read())
                 {
-                    firstNameBox.Text = SafeDecrypt(reader.Str(0), key, iv);
-                    lastNameBox.Text = SafeDecrypt(reader.Str(1), key, iv);
+                    firstNameBox.Text = NameCipher.Decrypt(reader.Str(0));
+                    lastNameBox.Text = NameCipher.Decrypt(reader.Str(1));
                     if (Db.TryDate(reader.Str(2), out var dob)) birthDatePicker.Value = dob;
                     genderComboBox.Text = reader.Str(3);
                     heightBox.Text = reader.Str(4);
@@ -157,13 +146,5 @@ namespace My_Medical_Database
             firstNameBox.Focus();
         }
 
-        /// <summary>Names are stored encrypted; fall back to the raw text for older unencrypted rows.</summary>
-        private static string SafeDecrypt(string text, byte[] key, byte[] iv)
-        {
-            if (text.Length == 0) return "";
-            try { return DecryptString(text, key, iv); }
-            catch (FormatException) { return text; }
-            catch (CryptographicException) { return text; }
-        }
     }
 }
